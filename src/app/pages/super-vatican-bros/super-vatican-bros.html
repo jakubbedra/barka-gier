@@ -1,0 +1,78 @@
+<div class="game-shell">
+  <header class="topbar">
+    <h1>⛪ Super Vatican Bros <span>Poziom {{ currentLevel() }}/4 — {{ levelNames[currentLevel() - 1] }}</span></h1>
+
+    <div class="hud">
+      <div class="hud-pill">✝️ {{ odpusty() }}</div>
+      <div class="hud-pill">⭐ {{ score() }}</div>
+      <div class="hud-pill">❤️ {{ lives() }}</div>
+      @if (big()) {
+        <div class="hud-pill">🍰 DUŻY</div>
+      }
+      @if (hasPastoral()) {
+        <div class="hud-pill">✨ PASTORAŁ</div>
+      }
+      <button class="icon-btn" (click)="toggleMusic()" [attr.aria-label]="musicOn() ? 'Wyłącz muzykę' : 'Włącz muzykę'">
+        {{ musicOn() ? '🔊' : '🔇' }}
+      </button>
+      <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
+    </div>
+  </header>
+
+  <div class="stage">
+    <canvas #gameCanvas class="game-canvas"></canvas>
+
+    @if (gameState() === 'start') {
+      <div class="overlay">
+        <h2>Super Vatican Bros</h2>
+        <p>
+          Jan Paweł II rusza przez 4 poziomy: plac, kościół, Watykan i podziemia!<br />
+          Strzałki / WASD — ruch, ↑ / W / Spacja — skok, X — strzał pastorałem.<br />
+          Skacz na <strong>diabełki</strong> i <strong>pokusy</strong>, zbieraj <strong>odpusty</strong> ✝️<br />
+          Znajdź <strong>kremówkę</strong> 🍰, żeby urosnąć, i <strong>pastorał</strong> ✨,<br />
+          żeby razić potwory świętym światłem. Na końcu podziemi czeka<br />
+          ostateczny boss: <strong>Jarosław Kaczyński</strong>!
+        </p>
+        <button class="primary-btn" (click)="startGame()">Start</button>
+      </div>
+    }
+
+    @if (gameState() === 'over') {
+      <div class="overlay">
+        <h2>Koniec żywota…</h2>
+        <p>Wynik: <strong>{{ score() }}</strong> · Odpusty: <strong>{{ odpusty() }}</strong></p>
+        <button class="primary-btn" (click)="startGame()">Zagraj ponownie</button>
+      </div>
+    }
+
+    @if (gameState() === 'levelComplete') {
+      <div class="overlay">
+        <h2>Poziom {{ currentLevel() }} ukończony!</h2>
+        <p>{{ levelNames[currentLevel() - 1] }} za nami.<br />Wynik: <strong>{{ score() }}</strong> · Odpusty: <strong>{{ odpusty() }}</strong></p>
+        <button class="primary-btn" (click)="nextLevel()">Dalej: {{ levelNames[currentLevel()] }} ➜</button>
+      </div>
+    }
+
+    @if (gameState() === 'win') {
+      <div class="overlay">
+        <h2>Habemus zwycięstwo totalne! 🎉</h2>
+        <p>
+          Pokonałeś Jarosława Kaczyńskiego w podziemiach Watykanu!<br />
+          Wynik: <strong>{{ score() }}</strong> · Odpusty: <strong>{{ odpusty() }}</strong>
+        </p>
+        <button class="primary-btn" (click)="startGame()">Zagraj od nowa</button>
+      </div>
+    }
+  </div>
+
+  <footer class="music-bar">
+    <iframe
+      #musicFrame
+      [src]="musicEmbedUrl"
+      class="music-frame"
+      allow="autoplay; encrypted-media; picture-in-picture"
+      title="Barka - muzyka w tle"
+    ></iframe>
+    <span>🎵 W tle leci „Barka” – ukochana pieśń Jana Pawła II</span>
+  </footer>
+</div>

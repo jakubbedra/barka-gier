@@ -1,0 +1,57 @@
+<div class="game-shell">
+  <header class="topbar">
+    <h1>🔢 2137 <span>Łącz kafelki, aż wyjdzie 2137!</span></h1>
+
+    <div class="hud">
+      <div class="hud-pill">🍰 {{ score() }}</div>
+      <div class="hud-pill">🏆 {{ best() }}</div>
+      <button class="icon-btn" (click)="newGame()" aria-label="Nowa gra">🔄</button>
+      <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
+    </div>
+  </header>
+
+  <div class="board" (pointerdown)="onPointerDown($event)" (pointerup)="onPointerUp($event)">
+    <div class="grid">
+      @for (c of cells; track c) {
+        <div class="cell"><span></span></div>
+      }
+    </div>
+
+    <div class="layer">
+      @for (t of tiles(); track t.id) {
+        <div class="tile-pos" [style.transform]="'translate(' + t.col * 100 + '%,' + t.row * 100 + '%)'">
+          <div
+            class="tile"
+            [class]="'tile ' + tileClass(t.value)"
+            [class.is-new]="t.isNew"
+            [class.is-merged]="t.merged"
+            [attr.data-v]="t.value > 2048 ? 'big' : t.value"
+          >
+            {{ label(t.value) }}
+          </div>
+        </div>
+      }
+    </div>
+
+    @if (state() === 'won') {
+      <div class="overlay">
+        <h2>🎉 2137!</h2>
+        <p>Kafelek 2137 odblokowany! Wynik: <strong>{{ score() }}</strong></p>
+        <div class="btn-row">
+          <button class="primary-btn" (click)="continueGame()">Gram dalej</button>
+          <button class="primary-btn secondary" (click)="newGame()">Nowa gra</button>
+        </div>
+      </div>
+    }
+
+    @if (state() === 'over') {
+      <div class="overlay">
+        <h2>Koniec ruchów!</h2>
+        <p>Wynik: <strong>{{ score() }}</strong><br />Rekord: <strong>{{ best() }}</strong></p>
+        <button class="primary-btn" (click)="newGame()">Zagraj ponownie</button>
+      </div>
+    }
+  </div>
+
+  <p class="hint">Strzałki / WASD albo przesuń palcem. Cel: kafelek <strong>2137</strong> (zamiast 2048).</p>
+</div>

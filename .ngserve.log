@@ -1,0 +1,39 @@
+❯ Building...
+✔ Building...
+Initial chunk files | Names         |  Raw size
+main.js             | main          |  66.56 kB | 
+styles.css          | styles        | 161 bytes | 
+
+                    | Initial total |  66.72 kB
+
+Application bundle generation complete. [1.664 seconds] - 2026-09-05T10:07:36.161Z
+
+Watch mode enabled. Watching for file changes...
+NOTE: Raw file sizes do not reflect development server per-request transformations.
+[2m12:07:36[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m Re-optimizing dependencies because vite config has changed
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m4300[22m/[39m
+[2m12:07:37[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [optimizer] bundling dependencies...
+❯ Changes detected. Rebuilding...
+✔ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 66.55 kB | 
+
+Application bundle generation complete. [0.306 seconds] - 2026-09-05T10:09:56.828Z
+
+Component update sent to client(s).
+❯ Changes detected. Rebuilding...
+✔ Changes detected. Rebuilding...
+
+No output file changes.
+
+Application bundle generation complete. [0.010 seconds] - 2026-09-05T10:10:00.237Z
+
+Page reload sent to client(s).
+❯ Changes detected. Rebuilding...
+✔ Changes detected. Rebuilding...
+Initial chunk files | Names | Raw size
+main.js             | main  | 66.55 kB | 
+
+Application bundle generation complete. [0.077 seconds] - 2026-09-05T10:10:04.055Z
+
+Page reload sent to client(s).

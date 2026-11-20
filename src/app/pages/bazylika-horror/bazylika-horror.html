@@ -1,0 +1,68 @@
+<div class="game-shell">
+  <header class="topbar">
+    <h1>🕯️ Kremówka w bazylice <span>Nie daj się złapać!</span></h1>
+
+    <div class="hud">
+      <div class="hud-pill">🍰 {{ score() }} / {{ winScore }}</div>
+      <div class="hud-pill">🚪 {{ level() }}</div>
+      <button class="icon-btn throw-btn" (click)="throwLure()" [disabled]="gameState() !== 'playing' || lures() <= 0" aria-label="Rzuć kremówkę">
+        🎯<span>{{ lures() }}</span>
+      </button>
+      <div class="hud-pill">🏆 {{ best() }}</div>
+      <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
+    </div>
+  </header>
+
+  <div class="action-row">
+    <button class="hide-btn" (click)="toggleHide()" [disabled]="!hidden() && !canHide()">
+      {{ hidden() ? '🚶 Wyjdź z konfesjonału (E)' : '🫥 Schowaj się w konfesjonale (E)' }}
+    </button>
+  </div>
+
+  <div class="stage">
+    <canvas
+      #gameCanvas
+      class="game-canvas"
+      (pointerdown)="onPointerDown($event)"
+      (pointermove)="onPointerMove($event)"
+      (pointerup)="onPointerUp()"
+      (pointercancel)="onPointerUp()"
+    ></canvas>
+
+    @if (gameState() === 'start') {
+      <div class="overlay">
+        <h2>Kremówka w bazylice</h2>
+        <p>
+          Podkradłeś papieżowi kremówkę, a on chce ją odzyskać!<br />
+          Uciekaj krętymi korytarzami bazyliki do złotych drzwi 🚪. Widzisz tylko tyle, ile oświetla latarka.<br />
+          Strzałki / WASD albo przeciągaj palcem po ekranie. Zbieraj kremówki 🍰 (21–100 pkt) i uzbieraj <strong>{{ winScore }}</strong> punktów.<br />
+          Papież patroluje, widzi tylko przed sobą i <strong>słyszy Twoje kroki</strong> (fale pod nogami): stój w miejscu, a nie usłyszy. Jak Cię zauważy, ruszy w pościg!<br />
+          Na planszy są <strong>konfesjonały</strong>: stań w nim i naciśnij <strong>E</strong>, żeby się schować, ale nie rób tego na oczach papieża. Jeśli papież dojdzie do Twojego konfesjonału, znajdzie Cię.<br />
+          <strong>Spacja / 🎯</strong>: rzuć kremówkę przed siebie, żeby odwrócić jego uwagę. Zbierane kremówki dają Ci kolejne do rzucania.<br />
+          <em>Słuchaj serca: im szybciej bije, tym bliżej papież.</em>
+        </p>
+        <button class="primary-btn" (click)="startGame()">Start</button>
+      </div>
+    }
+
+    @if (gameState() === 'over') {
+      <div class="overlay">
+        <h2>Złapany!</h2>
+        <p>
+          Papież odzyskał swoją kremówkę.<br />
+          Wynik: <strong>{{ score() }}</strong> / {{ winScore }}<br />
+          Rekord: <strong>{{ best() }}</strong>
+        </p>
+        <button class="primary-btn" (click)="startGame()">Spróbuj jeszcze raz</button>
+      </div>
+    }
+
+    @if (gameState() === 'won') {
+      <div class="overlay">
+        <h2>🎉 2137 OSIĄGNIĘTE!</h2>
+        <p>Uciekłeś z kremówkami! Wynik: <strong>{{ score() }}</strong></p>
+        <button class="primary-btn" (click)="startGame()">Zagraj ponownie</button>
+      </div>
+    }
+  </div>
+</div>

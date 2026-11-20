@@ -1,0 +1,67 @@
+<div class="game-shell">
+  <header class="topbar">
+    <h1>😇 Flappy Papa <span>Leć i unikaj diabelskich krzyży!</span></h1>
+
+    <div class="hud">
+      <div class="hud-pill">🍰 {{ score() }} / {{ winScore }}</div>
+      <div class="hud-pill">😋 {{ eatenCount() }}</div>
+      <div class="hud-pill">🏆 {{ best() }}</div>
+      <button class="icon-btn" (click)="toggleMusic()" [attr.aria-label]="musicOn() ? 'Wyłącz muzykę' : 'Włącz muzykę'">
+        {{ musicOn() ? '🔊' : '🔇' }}
+      </button>
+      <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
+    </div>
+  </header>
+
+  <div class="progress-bar">
+    <div class="progress-fill" [style.width.%]="progressPct()"></div>
+  </div>
+
+  <div class="stage">
+    <canvas #gameCanvas class="game-canvas" (pointerdown)="onInteract($event)"></canvas>
+
+    @if (gameState() === 'start') {
+      <div class="overlay">
+        <h2>Flappy Papa</h2>
+        <p>
+          Naciśnij spację, W, strzałkę w górę lub kliknij/dotknij ekran, aby papież zatrzepotał sutanną.<br />
+          Zbieraj kremówki 🍰 (21–100 pkt każda) i omijaj odwrócone krzyże diabła!<br />
+          Uzbieraj <strong>{{ winScore }}</strong> punktów, aby wygrać!
+        </p>
+        <button class="primary-btn" (click)="startGame()">Start</button>
+      </div>
+    }
+
+    @if (gameState() === 'over') {
+      <div class="overlay">
+        <h2>Wpadł w opały!</h2>
+        <p>
+          Zebrałeś <strong>{{ score() }}</strong> / {{ winScore }} punktów ({{ eatenCount() }} kremówek 🍰)<br />
+          Rekord: <strong>{{ best() }}</strong>
+        </p>
+        <button class="primary-btn" (click)="startGame()">Zagraj ponownie</button>
+      </div>
+    }
+
+    @if (gameState() === 'won') {
+      <div class="overlay">
+        <h2>🎉 2137 OSIĄGNIĘTE!</h2>
+        <p>
+          Papież uzbierał <strong>{{ score() }}</strong> punktów ({{ eatenCount() }} kremówek 🍰) i wygrałeś!
+        </p>
+        <button class="primary-btn" (click)="startGame()">Zagraj ponownie</button>
+      </div>
+    }
+  </div>
+
+  <footer class="music-bar">
+    <iframe
+      #musicFrame
+      [src]="musicEmbedUrl"
+      class="music-frame"
+      allow="autoplay; encrypted-media; picture-in-picture"
+      title="Muzyka w tle"
+    ></iframe>
+    <span>🎵 W tle leci <a [href]="musicLink" target="_blank" rel="noopener">muzyka</a></span>
+  </footer>
+</div>

@@ -1,0 +1,45 @@
+<div class="game-shell">
+  <header class="topbar">
+    <h1>🚙 Papamobile <span>Zbieraj Kremówki!</span></h1>
+
+    <div class="hud">
+      <div class="hud-pill">🍰 {{ score() }}</div>
+      <div class="hud-pill">⏱️ {{ timeLeft() }}s</div>
+      <button class="icon-btn" (click)="toggleMusic()" [attr.aria-label]="musicOn() ? 'Wyłącz muzykę' : 'Włącz muzykę'">
+        {{ musicOn() ? '🔊' : '🔇' }}
+      </button>
+      <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
+    </div>
+  </header>
+
+  <div class="stage">
+    <canvas #gameCanvas class="game-canvas"></canvas>
+
+    @if (gameState() === 'start') {
+      <div class="overlay">
+        <h2>Papamobile</h2>
+        <p>Jedź papamobilem po mieście (strzałki lub WASD)<br />i łap spadające kremówki!</p>
+        <button class="primary-btn" (click)="startGame()">Start</button>
+      </div>
+    }
+
+    @if (gameState() === 'over') {
+      <div class="overlay">
+        <h2>Koniec czasu!</h2>
+        <p>Zebrałeś <strong>{{ score() }}</strong> kremówek 🍰</p>
+        <button class="primary-btn" (click)="startGame()">Zagraj ponownie</button>
+      </div>
+    }
+  </div>
+
+  <footer class="music-bar">
+    <iframe
+      #musicFrame
+      [src]="musicEmbedUrl"
+      class="music-frame"
+      allow="autoplay; encrypted-media; picture-in-picture"
+      title="Barka - muzyka w tle"
+    ></iframe>
+    <span>🎵 W tle leci <a [href]="musicLink" target="_blank" rel="noopener">„Barka” – ukochana pieśń Jana Pawła II</a></span>
+  </footer>
+</div>

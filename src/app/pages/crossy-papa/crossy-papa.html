@@ -1,0 +1,45 @@
+<div class="game-shell">
+  <header class="topbar">
+    <h1>🚗 Crossy Papa <span>Przejdź przez ulicę!</span></h1>
+
+    <div class="hud">
+      <div class="hud-pill">🍰 {{ score() }}</div>
+      <div class="hud-pill">👵💫 {{ babcieHit() }}</div>
+      <div class="hud-pill">🏆 {{ best() }}</div>
+      <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
+    </div>
+  </header>
+
+  <div class="stage">
+    <canvas
+      #gameCanvas
+      class="game-canvas"
+      (pointerdown)="onPointerDown($event)"
+      (pointerup)="onPointerUp($event)"
+    ></canvas>
+
+    @if (gameState() === 'start') {
+      <div class="overlay">
+        <h2>Crossy Papa</h2>
+        <p>
+          Kliknij / strzałka w górę / spacja: skok do przodu. Przesunięcie palcem lub strzałki: na boki i do tyłu.<br />
+          Uciekaj przed samochodami Hajty, zbieraj kremówki 🍰 (21–100 pkt) i nie stój w miejscu — kamera nie czeka!<br />
+          Na pasach czasem stoją babcie, a Hajto nikogo nie oszczędza 😬
+        </p>
+        <button class="primary-btn" (click)="startGame()">Start</button>
+      </div>
+    }
+
+    @if (gameState() === 'over') {
+      <div class="overlay">
+        <h2>Koniec gry!</h2>
+        <p>
+          {{ overReason() }}<br />
+          Wynik: <strong>{{ score() }}</strong><br />
+          Rekord: <strong>{{ best() }}</strong>
+        </p>
+        <button class="primary-btn" (click)="startGame()">Zagraj ponownie</button>
+      </div>
+    }
+  </div>
+</div>

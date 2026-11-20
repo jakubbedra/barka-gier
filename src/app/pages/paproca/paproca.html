@@ -1,0 +1,66 @@
+<div class="game-shell">
+  <header class="topbar">
+    <h1>🥧 Paproca <span>Nakarm Papieża Kremówkami!</span></h1>
+
+    <div class="hud">
+      <div class="hud-pill">🏆 {{ score() }} / {{ winScore }}</div>
+      <div class="hud-pill">😋 zjedzone: {{ eatenCount() }}</div>
+      <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
+    </div>
+  </header>
+
+  <div class="progress-bar">
+    <div class="progress-fill" [style.width.%]="progressPct()"></div>
+  </div>
+
+  <div class="stage">
+    <canvas #gameCanvas class="game-canvas"></canvas>
+
+    @if (lastHitLabel() && gameState() === 'playing') {
+      <div class="hit-banner">{{ lastHitLabel() }}</div>
+    }
+
+    @if (gameState() === 'start') {
+      <div class="overlay">
+        <h2>Paproca</h2>
+        <p>
+          Chwyć kremówkę w procy, odciągnij i puść, aby wystrzelić prosto w usta papieża!<br />
+          Różne słodkości dają różną liczbę punktów. Nakarm go na sumę
+          <strong>{{ winScore }}</strong> punktów, a papież pęknie z przejedzenia — i wygrywasz!
+        </p>
+        <button class="primary-btn" (click)="startGame()">Start</button>
+      </div>
+    }
+
+    @if (gameState() === 'won') {
+      <div class="overlay">
+        <h2>💥 PĘKŁ Z PRZEJEDZENIA!</h2>
+        <p>Papież zjadł kremówki za <strong>{{ score() }}</strong> punktów ({{ eatenCount() }} sztuk) i wygrałeś!</p>
+        <button class="primary-btn" (click)="startGame()">Zagraj ponownie</button>
+      </div>
+    }
+  </div>
+
+  <div class="inventory">
+    @for (k of kremowkiTypes; track k.id) {
+      <button
+        class="ammo-btn"
+        [class.selected]="selectedType() === k.id"
+        [disabled]="gameState() !== 'playing'"
+        (click)="selectType(k.id)"
+      >
+        <span class="ammo-icon">{{ k.icon }}</span>
+        <span class="ammo-name">{{ k.label }}</span>
+        <span class="ammo-points">{{ k.points }} pkt</span>
+      </button>
+    }
+  </div>
+
+  <iframe
+    #approachVoiceFrame
+    [src]="approachVoiceEmbedUrl"
+    class="voice-frame"
+    allow="autoplay"
+    title="Jan Paweł II - Tak jak Pan Jezus powiedział"
+  ></iframe>
+</div>

@@ -1,0 +1,51 @@
+<div class="game-shell">
+  <header class="topbar">
+    <h1>🃏 Memory: Wadowice <span>Znajdź pary!</span></h1>
+
+    <div class="hud">
+      <div class="hud-pill">👣 {{ moves() }}</div>
+      <div class="hud-pill">⏱️ {{ seconds() }}s</div>
+      <div class="hud-pill">🏆 {{ best() || '–' }}</div>
+      <button class="icon-btn" (click)="newGame()" aria-label="Nowa gra">🔄</button>
+      <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
+    </div>
+  </header>
+
+  <div class="board">
+    @for (card of cards(); track card.id; let i = $index) {
+      <div
+        class="card"
+        role="button"
+        tabindex="0"
+        [class.flipped]="card.flipped || card.matched"
+        [class.matched]="card.matched"
+        [attr.aria-label]="card.flipped || card.matched ? faces[card.pair].label : 'Zakryta karta'"
+        (click)="flip(i)"
+        (keydown.enter)="flip(i)"
+        (keydown.space)="flip(i); $event.preventDefault()"
+      >
+        <span class="inner">
+          <span class="back">✝️</span>
+          <span class="front">
+            @if (faces[card.pair].image) {
+              <img [src]="faces[card.pair].image" [alt]="faces[card.pair].label" />
+            } @else {
+              <span class="emoji">{{ faces[card.pair].emoji }}</span>
+            }
+            <span class="label">{{ faces[card.pair].label }}</span>
+          </span>
+        </span>
+      </div>
+    }
+
+    @if (won()) {
+      <div class="overlay">
+        <h2>🎉 Wszystkie pary!</h2>
+        <p>Ruchy: <strong>{{ moves() }}</strong> · Czas: <strong>{{ seconds() }}s</strong><br />Rekord (ruchy): <strong>{{ best() }}</strong></p>
+        <button class="primary-btn" (click)="newGame()">Zagraj ponownie</button>
+      </div>
+    }
+  </div>
+
+  <p class="hint">Odkrywaj po dwie karty. Pary zostają odkryte ({{ matchedPairs() }} / {{ faces.length }}).</p>
+</div>

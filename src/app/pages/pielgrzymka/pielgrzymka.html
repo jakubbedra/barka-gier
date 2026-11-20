@@ -1,0 +1,74 @@
+<div class="game-shell">
+  <header class="topbar">
+    <h1>🏃 Pielgrzymka <span>Uciekaj przed papieżem!</span></h1>
+
+    <div class="hud">
+      <div class="hud-pill">🍰 {{ score() }} / {{ winScore }}</div>
+      <div class="hud-pill chase" [class.danger]="popeGapPct() < 40" title="Dystans do papieża">
+        😠
+        <span class="meter"><span class="fill" [style.width.%]="popeGapPct()"></span></span>
+      </div>
+      <div class="hud-pill">📍 {{ meters() }} m</div>
+      <div class="hud-pill">🏆 {{ best() }}</div>
+      <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
+    </div>
+  </header>
+
+  <div class="progress-bar">
+    <div class="progress-fill" [style.width.%]="progressPct()"></div>
+  </div>
+
+  <div class="stage">
+    <canvas
+      #gameCanvas
+      class="game-canvas"
+      (pointerdown)="onPointerDown($event)"
+      (pointermove)="onPointerMove($event)"
+      (pointerup)="onPointerUp()"
+      (pointercancel)="onPointerUp()"
+    ></canvas>
+
+    @if (gameState() === 'start') {
+      <div class="overlay">
+        <h2>Pielgrzymka</h2>
+        <p>
+          Podkradłeś papieżowi kremówkę i uciekasz jako ministrant! Papież ściga Cię z tyłu.<br />
+          Każde potknięcie przybliża go do Ciebie, a przy drugim z rzędu Cię złapie. Z czasem odzyskujesz dystans.<br />
+          <strong>← →</strong> pas, <strong>↑ / spacja</strong> skok, <strong>↓</strong> ślizg. Na telefonie: przeciągnij palcem, tapnij = skok.<br />
+          🚧 płotki przeskocz, 🪧 transparenty przejedź ślizgiem, ⛪ wysokie kapliczki omiń,<br />
+          a na <strong>długie kapliczki wskakuj</strong> i biegnij po dachu, bo leżą tam kremówki!<br />
+          Bonusy: 👼 skrzydła, 🧲 magnes, ×2 podwójne punkty, 🛡️ aureola.<br />
+          Uzbieraj <strong>{{ winScore }}</strong> punktów (kremówka to 21–100 pkt)!
+        </p>
+        <button class="primary-btn" (click)="startGame()">Start</button>
+      </div>
+    }
+
+    @if (gameState() === 'over') {
+      <div class="overlay">
+        <h2>Mam cię!</h2>
+        <p>
+          Papież odzyskał kremówkę.<br />
+          Wynik: <strong>{{ score() }}</strong> / {{ winScore }} ({{ meters() }} m)<br />
+          Rekord: <strong>{{ best() }}</strong>
+        </p>
+        <button class="primary-btn" (click)="startGame()">Spróbuj jeszcze raz</button>
+      </div>
+    }
+
+    @if (gameState() === 'won') {
+      <div class="overlay">
+        <h2>🎉 2137 OSIĄGNIĘTE!</h2>
+        <p>Uciekłeś papieżowi po <strong>{{ meters() }}</strong> m, z <strong>{{ score() }}</strong> punktami w kremówkach!</p>
+        <button class="primary-btn" (click)="startGame()">Zagraj ponownie</button>
+      </div>
+    }
+  </div>
+
+  <div class="controls">
+    <button (click)="moveLane(-1)" aria-label="Lewo">◀</button>
+    <button (click)="jump()" aria-label="Skok">⤴ Skok</button>
+    <button (click)="slide()" aria-label="Ślizg">⤵ Ślizg</button>
+    <button (click)="moveLane(1)" aria-label="Prawo">▶</button>
+  </div>
+</div>

@@ -1,0 +1,67 @@
+<div class="basement-shell">
+  <header class="topbar">
+    <h1>🕯️ Kotki w piwnicy</h1>
+
+    <div class="hud">
+      <div class="hud-pill">🐾 {{ score() }} / {{ winScore }}</div>
+      <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
+    </div>
+  </header>
+
+  <div class="stage">
+    <div class="basement-bg"></div>
+    <div class="bulb"></div>
+
+    <div class="holes-grid">
+      @for (hole of holes(); track hole.id) {
+        <button
+          type="button"
+          class="hole"
+          [class.occupied]="hole.occupant"
+          [class.hit]="hole.hit"
+          [class.is-pope]="hole.occupant === 'pope'"
+          [disabled]="!hole.occupant || hole.hit"
+          (click)="onHoleClick(hole)"
+          [attr.aria-label]="
+            hole.occupant === 'pope' ? 'Papież - unikaj!' : hole.occupant === 'cat' ? 'Kotek - kliknij!' : 'Pusty zakamarek'
+          "
+        >
+          <span class="hole-shadow"></span>
+          @if (hole.occupant === 'cat') {
+            <span class="critter cat">🐱</span>
+          } @else if (hole.occupant === 'pope') {
+            <span class="critter pope">
+              <img src="jp2.png" alt="Jan Paweł II" />
+            </span>
+          }
+        </button>
+      }
+    </div>
+
+    @if (feedback(); as fb) {
+      <div class="feedback" [class.positive]="fb.positive" [class.negative]="!fb.positive" [attr.data-key]="fb.key">
+        {{ fb.text }}
+      </div>
+    }
+
+    @if (gameState() === 'start') {
+      <div class="overlay">
+        <h2>Kotki w piwnicy</h2>
+        <p>
+          Z zakamarków piwnicy wychodzą kotki — klikaj je szybko, zanim się schowają!<br />
+          Uważaj na papieża — jego kliknięcie kosztuje punkty.<br />
+          Zbierz <strong>{{ winScore }}</strong> punktów, żeby wygrać.
+        </p>
+        <button class="primary-btn" (click)="startGame()">Start</button>
+      </div>
+    }
+
+    @if (gameState() === 'won') {
+      <div class="overlay">
+        <h2>Wygrałeś! 🎉</h2>
+        <p>Zdobyłeś <strong>{{ score() }}</strong> punktów!</p>
+        <button class="primary-btn" (click)="startGame()">Zagraj ponownie</button>
+      </div>
+    }
+  </div>
+</div>

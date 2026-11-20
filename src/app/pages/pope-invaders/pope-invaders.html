@@ -1,0 +1,54 @@
+<div class="game-shell">
+  <header class="topbar">
+    <h1>🛸 Pope Invaders <span>Obroń papamobil!</span></h1>
+
+    <div class="hud">
+      <div class="hud-pill">🍰 {{ score() }} / {{ winScore }}</div>
+      <div class="hud-pill">{{ hearts() }}</div>
+      <div class="hud-pill">🌊 {{ wave() }}</div>
+      <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
+    </div>
+  </header>
+
+  <div class="stage">
+    <canvas
+      #gameCanvas
+      class="game-canvas"
+      (pointerdown)="onPointerDown($event)"
+      (pointermove)="onPointerMove($event)"
+      (pointerup)="onPointerUp()"
+      (pointercancel)="onPointerUp()"
+    ></canvas>
+
+    @if (gameState() === 'start') {
+      <div class="overlay">
+        <h2>Pope Invaders</h2>
+        <p>
+          Strzałki / A, D: jazda, spacja: strzał kremówką. Na telefonie przytrzymaj palec — papamobil jedzie za nim i sam strzela.<br />
+          Zestrzel inwazję diabełków 😈 (21–100 pkt każdy) i uzbieraj <strong>{{ winScore }}</strong> punktów!
+        </p>
+        <button class="primary-btn" (click)="startGame()">Start</button>
+      </div>
+    }
+
+    @if (gameState() === 'over') {
+      <div class="overlay">
+        <h2>Koniec gry!</h2>
+        <p>
+          {{ overReason() }}<br />
+          Wynik: <strong>{{ score() }}</strong> / {{ winScore }}<br />
+          Rekord: <strong>{{ best() }}</strong>
+        </p>
+        <button class="primary-btn" (click)="startGame()">Zagraj ponownie</button>
+      </div>
+    }
+
+    @if (gameState() === 'won') {
+      <div class="overlay">
+        <h2>🎉 2137 OSIĄGNIĘTE!</h2>
+        <p>Inwazja odparta! Wynik: <strong>{{ score() }}</strong></p>
+        <button class="primary-btn" (click)="startGame()">Zagraj ponownie</button>
+      </div>
+    }
+  </div>
+</div>
