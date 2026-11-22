@@ -16,6 +16,7 @@ import { WazWatykanskiGame } from './pages/waz-watykanski/waz-watykanski';
 import { KremowkoidGame } from './pages/kremowkoid/kremowkoid';
 import { PielgrzymkaGame } from './pages/pielgrzymka/pielgrzymka';
 import { NocWadowiceGame } from './pages/noc-wadowice/noc-wadowice';
+import { NocWadowice2Game } from './pages/noc-wadowice-2/noc-wadowice-2';
 
 export const routes: Routes = [
   { path: '', component: Home, title: 'Barka Gier' },
@@ -35,5 +36,6 @@ export const routes: Routes = [
   { path: 'kremowkoid', component: KremowkoidGame, title: 'Kremówkoid' },
   { path: 'pielgrzymka', component: PielgrzymkaGame, title: 'Pielgrzymka' },
   { path: 'noc-w-wadowicach', component: NocWadowiceGame, title: '5 nocy w Wadowicach' },
+  { path: 'noc-w-wadowicach-2', component: NocWadowice2Game, title: '5 nocy w Wadowicach 2' },
   { path: '**', redirectTo: '' },
 ];

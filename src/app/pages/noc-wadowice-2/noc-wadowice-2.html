@@ -1,16 +1,16 @@
 <div class="game-shell" #shell [style.transform]="'scale(' + fitScale() + ')'">
   <header class="topbar">
-    <h1>🕯️ 5 nocy w Wadowicach <span>Przetrwaj do 6:00!</span></h1>
+    <h1>⛪ 5 nocy w Wadowicach 2 <span>Kościół-muzeum</span></h1>
 
     <div class="hud">
       <div class="hud-pill">🌙 Noc {{ night() }}</div>
       <div class="hud-pill">🕘 {{ timeText() }}</div>
       <div class="hud-pill" [class.low]="lowPower()">🕯️ {{ powerPct() }}%</div>
-      <div class="hud-pill" [class.low]="!organPlaying() && gameState() === 'playing'" title="Organista na chórze (kamera 8)">
+      <div class="hud-pill" [class.low]="!organPlaying() && gameState() === 'playing'" title="Organista na chórze (kamera 7)">
         🎹 {{ organPlaying() ? '♪' : 'cisza' }}
       </div>
       <div class="hud-pill" [class.low]="lampLow()" title="Wieczna lampka w kaplicy (kamera 4)">🪔 {{ lampPct() }}%</div>
-      <div class="hud-pill">🍰 {{ score() }}</div>
+      <div class="hud-pill">🪙 {{ score() }}</div>
       <div class="hud-pill">🏆 {{ best() }}</div>
       <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
     </div>
@@ -25,9 +25,9 @@
 
     @if (gameState() === 'start') {
       <div class="overlay start-overlay">
-        <h2>5 nocy w Wadowicach{{ beaten() ? ' ⭐' : '' }}</h2>
+        <h2>5 nocy w Wadowicach 2{{ beaten() ? ' ⭐' : '' }}</h2>
         <p>
-          Jesteś nocnym stróżem w cukierni z kremówkami. Przetrwaj od <strong>21:37 do 6:00</strong>.
+          Jesteś nocnym stróżem w kościele-muzeum. Przetrwaj od <strong>21:37 do 6:00</strong>.
           Kamery, drzwi i światła zużywają świeczkę 🕯️.
         </p>
 
@@ -44,7 +44,7 @@
           {{ note() }}
         </div>
 
-        <p class="keys">A/D drzwi · Q/E światło · spacja kamery · 1–8 wybór kamery · R oliwa{{ hasTeresa() ? ' · F kremówka' : '' }}</p>
+        <p class="keys">A/D drzwi · Q/E światło · spacja kamery · 1–7 wybór kamery · R oliwa</p>
         <button class="primary-btn" (click)="startGame()">Zacznij noc {{ night() }}</button>
       </div>
     }
@@ -55,7 +55,7 @@
         <p>
           {{ death().text }}<br />
           Noc {{ night() }}, padłeś o <strong>{{ timeText() }}</strong>.<br />
-          Utarg: <strong>{{ score() }}</strong> 🍰 · Rekord: <strong>{{ best() }}</strong>
+          Datki: <strong>{{ score() }}</strong> 🪙 · Rekord: <strong>{{ best() }}</strong>
         </p>
         <div class="btn-row">
           <button class="primary-btn" (click)="startGame()">Spróbuj jeszcze raz</button>
@@ -70,17 +70,17 @@
           <h2>🔔 06:00!</h2>
           <p>
             Przetrwałeś noc {{ night() }}. Następna będzie gorsza.<br />
-            Utarg: <strong>{{ score() }}</strong> 🍰 · Rekord: <strong>{{ best() }}</strong>
+            Datki: <strong>{{ score() }}</strong> 🪙 · Rekord: <strong>{{ best() }}</strong>
           </p>
           <div class="btn-row">
             <button class="primary-btn" (click)="nextNight()">Noc {{ night() + 1 }} →</button>
             <button class="ghost-btn" (click)="backToMenu()">Wybór nocy</button>
           </div>
         } @else {
-          <h2>⭐ Przetrwałeś 5 nocy w Wadowicach!</h2>
+          <h2>⭐ Przetrwałeś 5 nocy w kościele-muzeum!</h2>
           <p>
-            Kierownik nie przyszedł rano do pracy. Na jego biurku leżała tylko jedna, nadgryziona kremówka...<br />
-            Utarg: <strong>{{ score() }}</strong> 🍰 · Rekord: <strong>{{ best() }}</strong>
+            Rano pomnik stał na cokole jak zwykle. Tylko organy na chórze były jeszcze ciepłe...<br />
+            Datki: <strong>{{ score() }}</strong> 🪙 · Rekord: <strong>{{ best() }}</strong>
           </p>
           <div class="btn-row">
             <button class="primary-btn" (click)="backToMenu()">Wybór nocy</button>
@@ -112,15 +112,6 @@
     <button class="cam-btn" [class.active]="camsUp()" [disabled]="gameState() !== 'playing' || blackout()" (click)="toggleCams()">
       📹 Kamery
     </button>
-    @if (hasTeresa()) {
-      <button
-        [class.active]="teresaHere()"
-        [disabled]="gameState() !== 'playing' || camsUp() || blackout() || !teresaHere()"
-        (click)="giveAlms()"
-      >
-        🍰 Kremówka
-      </button>
-    }
     <button
       [class.active]="rightLight()"
       [disabled]="gameState() !== 'playing' || camsUp() || blackout() || rightDoor()"
