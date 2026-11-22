@@ -214,6 +214,15 @@
   }
 }
 
+.skip-btn {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  margin: 0;
+  font-size: 0.8rem;
+  padding: 0.3rem 0.9rem;
+}
+
 .cam-bar.idle {
   visibility: hidden;
 }

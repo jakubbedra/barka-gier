@@ -11,7 +11,7 @@ function organNote(freq: number, ms: number, vol: number, wobble = 0, delay = 0)
   gain.gain.linearRampToValueAtTime(vol, t0 + 0.08);
   gain.gain.setValueAtTime(vol, Math.max(t0 + 0.09, t1 - 0.45));
   gain.gain.exponentialRampToValueAtTime(0.0001, t1);
-  gain.connect(a.destination);
+  gain.connect(out(a));
   const partials: [number, OscillatorType, number][] = [
     [1, 'sine', 1],
     [2, 'triangle', 0.45],
@@ -38,6 +38,47 @@ function audio(): AudioContext | undefined {
   return ctx;
 }
 
+let masterGain: GainNode | undefined;
+
+/** Every sound goes through one master gain, so it can be ducked (e.g. while church bells deafen you). */
+function out(a: AudioContext): GainNode {
+  if (!masterGain) {
+    masterGain = a.createGain();
+    masterGain.connect(a.destination);
+  }
+  return masterGain;
+}
+
+/** Fade everything except the bells down (`on`) or back up. */
+export function duckAudio(on: boolean): void {
+  const a = audio();
+  if (!a) return;
+  const g = out(a).gain;
+  g.cancelScheduledValues(a.currentTime);
+  g.setValueAtTime(g.value, a.currentTime);
+  g.linearRampToValueAtTime(on ? 0.06 : 1, a.currentTime + (on ? 0.15 : 0.8));
+}
+
+/** Big church bell: inharmonic partials with a long decay. Bypasses the master bus so it is never ducked. */
+function bell(freq: number, vol: number, delay = 0, decay = 3.2): void {
+  const a = audio();
+  if (!a) return;
+  const t0 = a.currentTime + delay / 1000;
+  const partials: [number, number][] = [[0.5, 0.5], [1, 1], [1.19, 0.55], [1.5, 0.35], [2, 0.45], [2.74, 0.25], [3.76, 0.15]];
+  for (const [mult, amp] of partials) {
+    const osc = a.createOscillator();
+    const g = a.createGain();
+    const d = decay * Math.max(0.3, 1.2 - mult * 0.15);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq * mult, t0);
+    g.gain.setValueAtTime(vol * amp, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+    osc.connect(g).connect(a.destination);
+    osc.start(t0);
+    osc.stop(t0 + d + 0.05);
+  }
+}
+
 interface ToneOpts {
   type?: OscillatorType;
   vol?: number;
@@ -61,9 +102,9 @@ function tone(freq: number, ms: number, { type = 'square', vol = 0.12, slide = 0
   if (pan && typeof a.createStereoPanner === 'function') {
     const panner = a.createStereoPanner();
     panner.pan.value = pan;
-    osc.connect(gain).connect(panner).connect(a.destination);
+    osc.connect(gain).connect(panner).connect(out(a));
   } else {
-    osc.connect(gain).connect(a.destination);
+    osc.connect(gain).connect(out(a));
   }
   osc.start(t0);
   osc.stop(t1 + 0.02);
@@ -85,7 +126,7 @@ function noise(ms: number, vol = 0.2, filterHz = 1200, delay = 0): void {
   const gain = a.createGain();
   gain.gain.setValueAtTime(vol, t0);
   gain.gain.exponentialRampToValueAtTime(0.001, t0 + ms / 1000);
-  src.connect(filter).connect(gain).connect(a.destination);
+  src.connect(filter).connect(gain).connect(out(a));
   src.start(t0);
   src.stop(t0 + ms / 1000 + 0.02);
 }
@@ -352,13 +393,38 @@ function thump(delay: number, pan: number, vol: number): void {
   if (typeof a.createStereoPanner === 'function') {
     const panner = a.createStereoPanner();
     panner.pan.value = pan;
-    osc.connect(gain).connect(panner).connect(a.destination);
+    osc.connect(gain).connect(panner).connect(out(a));
   } else {
-    osc.connect(gain).connect(a.destination);
+    osc.connect(gain).connect(out(a));
   }
   osc.start(t0);
   osc.stop(t0 + 0.25);
 }
+
+/** Chunky square-wave blips for the 8-bit minigames. */
+export const atariSfx = {
+  step(): void {
+    tone(110, 35, { type: 'square', vol: 0.03 });
+  },
+  alert(): void {
+    tone(440, 110, { type: 'square', vol: 0.06 });
+    tone(330, 160, { type: 'square', vol: 0.06, delay: 120 });
+  },
+  glitch(): void {
+    noise(260, 0.2, 2400);
+    tone(90, 260, { type: 'square', vol: 0.08, slide: -40 });
+  },
+  collect(n: number): void {
+    tone(330 + n * 110, 90, { type: 'square', vol: 0.05 });
+  },
+  chord(): void {
+    [220, 277, 330, 440].forEach((f, i) => tone(f, 1100, { type: 'square', vol: 0.035, delay: i * 30 }));
+  },
+  scream(): void {
+    tone(1400, 700, { type: 'square', vol: 0.1, slide: -1200 });
+    noise(700, 0.35, 1600);
+  },
+};
 
 export const fnapSfx = {
   step(side: number, vol = 0.3): void {
@@ -491,6 +557,39 @@ export const fnapSfx = {
     for (const f of [65.4, 69.3, 98, 103.8, 130.8, 138.6, 196, 207.7, 261.6, 277.2]) organNote(f, 1700, 0.07, 0.08);
     noise(1400, 0.35, 900);
     popeSays('Śpiewaj ze mną!', 0.2, 0.7);
+  },
+  /** Muttered prayer: a few low, vowel-like syllables. */
+  murmur(pan = 0, vol = 0.03): void {
+    for (let i = 0; i < 6; i++) {
+      tone(150 + Math.random() * 70, 110 + Math.random() * 60, { type: 'triangle', vol, delay: i * 140 + Math.random() * 40, pan, slide: -20 });
+    }
+  },
+  shush(): void {
+    noise(520, 0.16, 5200);
+  },
+  jumpscareBabcia(): void {
+    noise(900, 0.45, 5200);
+    for (let i = 0; i < 16; i++) tone(2600 + Math.random() * 1400, 30, { type: 'square', vol: 0.08, delay: 300 + i * 35 });
+    tone(880, 1200, { type: 'sawtooth', vol: 0.2, slide: -760, delay: 600 });
+    tone(60, 1500, { type: 'sawtooth', vol: 0.3, slide: -25 });
+    noise(900, 0.4, 900, 650);
+    popeSays('Cicho!', 1.5, 0.8);
+  },
+  bellToll(): void {
+    bell(196, 0.17);
+  },
+  /** Bell-ringer slamming a closed door: a dull clang. */
+  bellClang(side: number): void {
+    thump(0, side * 0.8, 0.7);
+    bell(392, 0.06, 0, 1.1);
+  },
+  jumpscareDzwonnik(): void {
+    bell(196, 0.22);
+    bell(185, 0.22, 330);
+    bell(175, 0.24, 660);
+    noise(1300, 0.4, 700, 300);
+    tone(60, 1500, { type: 'sawtooth', vol: 0.28, slide: -22 });
+    popeSays('Ostatni dzwon!', 0.2, 0.8);
   },
   noiseBurst(): void {
     noise(140, 0.35, 1800);

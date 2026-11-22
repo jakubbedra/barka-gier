@@ -1,11 +1,12 @@
 import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, ViewChild, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { fnapSfx } from '../../sfx';
+import { duckAudio, fnapSfx } from '../../sfx';
+import { AtariMinigame, PH, PW } from './atari-minigames';
 
-type Room = 'museum' | 'nave' | 'crypt' | 'chapel' | 'choir' | 'hallL' | 'hallR' | 'doorL' | 'doorR';
+type Room = 'museum' | 'nave' | 'crypt' | 'chapel' | 'choir' | 'tower' | 'hallL' | 'hallR' | 'doorL' | 'doorR';
 type Side = 'L' | 'R';
 type WalkerId = 'pope';
-type Killer = WalkerId | 'organista';
+type Killer = WalkerId | 'organista' | 'babcia' | 'dzwonnik';
 
 interface CamDef {
   room: Room;
@@ -37,6 +38,8 @@ interface NightCfg {
   note: string;
   pope: number;
   organista: number;
+  babcia: number;
+  dzwonnik: number;
   drain: number;
 }
 
@@ -51,6 +54,7 @@ const CAMS: CamDef[] = [
   { room: 'hallL', name: 'Lewy krużganek' },
   { room: 'hallR', name: 'Prawy krużganek' },
   { room: 'choir', name: 'Chór' },
+  { room: 'tower', name: 'Dzwonnica' },
 ];
 
 const NEXT: Record<Room, Room[]> = {
@@ -59,6 +63,7 @@ const NEXT: Record<Room, Room[]> = {
   crypt: ['museum', 'hallL'],
   chapel: ['nave', 'hallR'],
   choir: [],
+  tower: [],
   hallL: ['nave', 'crypt', 'doorL'],
   hallR: ['chapel', 'nave', 'doorR'],
   doorL: [],
@@ -75,6 +80,7 @@ const DIST: Record<Room, number> = {
   chapel: 2,
   museum: 3,
   choir: 9,
+  tower: 9,
 };
 
 /** Aggression per animatronic (0 = not on duty). Grows by AGG_PER_HOUR through the night. */
@@ -84,24 +90,33 @@ const NIGHTS: NightCfg[] = [
       'Witaj w kościele-muzeum! Pilnujesz zbiorów ze stróżówki. W muzeum stoi pomnik Jana Pawła II. ' +
       'Czasem nocą schodzi z cokołu. Gdy stanie w progu, zamknij drzwi. Na chórze (kamera 7) gra organista: ' +
       'póki gra, jest dobrze, ale lubi, gdy ktoś go słucha. Gdy muzyka ucichnie, idzie do Ciebie, ' +
-      'więc złap go na kamerze krużganka, to wróci do organów. W kaplicy (kamera 4) dolewaj oliwy do wiecznej lampki (R).',
+      'więc złap go na kamerze krużganka, to wróci do organów.',
     pope: 3,
     organista: 4,
+    babcia: 0,
+    dzwonnik: 0,
     drain: 1,
   },
   {
     note:
-      'Poprzedni stróż mówił, że organista gra coraz smutniej. I że pomnik w muzeum za każdym razem ' +
-      'stoi trochę inaczej niż rano. Pewnie mu się wydawało.',
+      'Od dziś w nawie (kamera 2) nocami modli się babcia z różańcem. Gdy odmawia dziesiątek, nie trzaskaj ' +
+      'drzwiami i nie pstrykaj światłem. W przerwach możesz. Jak ją zdenerwujesz, przyjdzie pod drzwi. ' +
+      'Wtedy nie ruszaj drzwi ani światła po jej stronie, aż sama odejdzie.',
     pope: 5,
     organista: 6,
+    babcia: 4,
+    dzwonnik: 0,
     drain: 1.05,
   },
   {
     note:
-      'Ktoś zostawił otwarte drzwi do krypty. Nie schodź tam. Pilnuj lampki, bo po ciemku oni robią się śmielsi.',
+      'Na wieży (kamera 8) pracuje dzwonnik. O każdej pełnej godzinie bije w dzwon i wtedy nic nie słychać: ' +
+      'ani organów, ani babci. Czasem wykorzystuje hałas i po cichu schodzi. Po każdym dzwonie sprawdź wieżę. ' +
+      'Jeśli jest pusta, poszukaj go światłem pod drzwiami i zamknij mu je przed nosem.',
     pope: 7,
     organista: 8,
+    babcia: 6,
+    dzwonnik: 5,
     drain: 1.1,
   },
   {
@@ -109,12 +124,16 @@ const NIGHTS: NightCfg[] = [
       'Proboszcz zabronił puszczać nagrania z organami. Mówi, że nikt dziś nie gra. To kto gra?',
     pope: 9,
     organista: 9,
+    babcia: 8,
+    dzwonnik: 7,
     drain: 1.15,
   },
   {
     note: 'Ostatnia noc. Wszyscy w kościele wiedzą, że tu jesteś. Nie zasypiaj. Nie odwracaj się.',
     pope: 12,
     organista: 11,
+    babcia: 10,
+    dzwonnik: 10,
     drain: 1.2,
   },
 ];
@@ -138,13 +157,6 @@ const SALE_EVERY_MIN = 15;
 const SALE_MIN_POINTS = 21;
 const SALE_MAX_POINTS = 100;
 
-/** Sanctuary lamp in the chapel: refill it on camera 4 or everyone grows bolder. */
-const LAMP_DRAIN_BASE = 1.6;
-const LAMP_DRAIN_PER_NIGHT = 0.35;
-const LAMP_REFILL = 34;
-const LAMP_OUT_AGG = 1.6;
-const LAMP_OUT_DRAIN = 0.12;
-
 /** Dm - Bb - Gm - A, played slowly on the choir organ. */
 const ORGAN_CHORDS = [
   [146.8, 174.6, 220],
@@ -164,7 +176,7 @@ const WHISPERS = [
   'Pan kiedyś stanął nad brzegiem...',
   'Słyszysz organy?',
   'Nie jesteś tu sam.',
-  'Kto zgasił lampkę?',
+  'Kto zgasił świece?',
   'Cisza nocna...',
   'Dwudziesta pierwsza trzydzieści siedem...',
   'Czuwaj...',
@@ -173,6 +185,8 @@ const WHISPERS = [
 const DEATHS: Record<Killer, { title: string; text: string }> = {
   pope: { title: 'Co?!', text: 'Jan Paweł II zszedł z pomnika i przyszedł po Ciebie.' },
   organista: { title: 'Fortissimo.', text: 'Organista zagrał Ci ostatnie amen.' },
+  babcia: { title: 'Ćśś.', text: 'Babcia prosiła o ciszę. Nie posłuchałeś.' },
+  dzwonnik: { title: 'Bim. Bam.', text: 'Dzwonnik zadzwonił ostatni raz. Dla Ciebie.' },
 };
 
 const DOOR_RECT = {
@@ -201,7 +215,7 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
   protected readonly cams = CAMS;
   protected readonly nightNumbers = [1, 2, 3, 4, 5];
 
-  protected readonly gameState = signal<'start' | 'playing' | 'over' | 'won'>('start');
+  protected readonly gameState = signal<'start' | 'playing' | 'minigame' | 'over' | 'won'>('start');
   protected readonly night = signal(1);
   protected readonly unlocked = signal(Math.min(5, Math.max(1, Number(localStorage.getItem(UNLOCKED_KEY)) || 1)));
   protected readonly beaten = signal(localStorage.getItem(BEATEN_KEY) === '1');
@@ -222,9 +236,11 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
   protected readonly blackout = signal(false);
   protected readonly lowPower = computed(() => this.powerPct() <= 20);
   protected readonly organPlaying = signal(true);
-  protected readonly lampPct = signal(100);
-  protected readonly lampLow = computed(() => this.lampPct() <= 25);
-  protected readonly onChapelCam = computed(() => this.camsUp() && CAMS[this.camIndex()].room === 'chapel');
+  protected readonly hasBabcia = computed(() => NIGHTS[this.night() - 1].babcia > 0);
+  protected readonly babciaState = signal<'modli się' | 'przerwa' | 'idzie!' | 'pod drzwiami!'>('modli się');
+  /** True while the bells toll: everything else is drowned out. */
+  protected readonly deaf = signal(false);
+  protected readonly babciaAlert = computed(() => this.babciaState() === 'idzie!' || this.babciaState() === 'pod drzwiami!');
 
   private ctx!: CanvasRenderingContext2D;
   private scan?: HTMLCanvasElement;
@@ -250,9 +266,22 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
   private oChord = 0;
   private oStinger = false;
 
-  private lamp = 100;
-  private lampOut = false;
-  private pourT = 0;
+  private bRoom: Room = 'nave';
+  private bPhase: 'pray' | 'break' = 'pray';
+  private bPhaseT = 12;
+  private bIrk = 0;
+  private bT = 0;
+  private bMurmurT = 0;
+
+  private dRoom: Room = 'tower';
+  private nextBellMin = 22 * 60;
+  private ringLeft = 0;
+  private ringT = 0;
+  private ringEndT = 0;
+  private dSneak = false;
+  private dT = 0;
+  private dClosedT = 0;
+  private shakeT = 0;
 
   private scareT = 20;
   private heartT = 0;
@@ -273,6 +302,11 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
   private outJumpAt = 0;
   private outBarkaPlayed = false;
   private jumpscareT = -1;
+
+  private mini?: AtariMinigame;
+  private miniCanvas?: HTMLCanvasElement;
+  private miniKeys = new Set<string>();
+  private miniPointer = 0;
 
   ngAfterViewInit(): void {
     const canvas = this.canvasRef.nativeElement;
@@ -306,6 +340,7 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     cancelAnimationFrame(this.rafId);
+    duckAudio(false);
     this.resizeObs?.disconnect();
   }
 
@@ -358,12 +393,22 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     this.portraitEyesT = 0;
     this.writeT = 0;
     this.introT = INTRO_MS;
-    this.lamp = 100;
-    this.lampOut = false;
-    this.pourT = 0;
-    this.lampPct.set(100);
     this.organistReturns(100);
     this.oOrganT = 2;
+    this.bRoom = 'nave';
+    this.bPhase = 'pray';
+    this.bPhaseT = 10 + Math.random() * 6;
+    this.bIrk = 0;
+    this.bMurmurT = 1;
+    this.babciaState.set('modli się');
+    this.dRoom = 'tower';
+    this.nextBellMin = 22 * 60;
+    this.ringLeft = 0;
+    this.ringEndT = 0;
+    this.dSneak = false;
+    this.shakeT = 0;
+    this.deaf.set(false);
+    duckAudio(false);
 
     this.doorAnim = { L: 0, R: 0 };
     this.staticT = 0;
@@ -410,6 +455,14 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
   @HostListener('window:keydown', ['$event'])
   protected onKeyDown(event: KeyboardEvent): void {
     const k = event.key.toLowerCase();
+    if (this.gameState() === 'minigame') {
+      if (k === 'escape' || k === 'enter') this.skipMinigame();
+      else if (['arrowleft', 'arrowright', 'a', 'd'].includes(k)) {
+        event.preventDefault();
+        this.miniKeys.add(k);
+      }
+      return;
+    }
     if (this.gameState() === 'start' && (k === ' ' || k === 'enter')) {
       event.preventDefault();
       this.startGame();
@@ -432,8 +485,6 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     } else if (k === ' ' || k === 'arrowup' || k === 'w' || k === 's' || k === 'arrowdown') {
       event.preventDefault();
       this.toggleCams();
-    } else if (k === 'r') {
-      this.refillLamp();
     } else if (k >= '1' && k <= String(CAMS.length)) {
       this.selectCam(Number(k) - 1);
     }
@@ -448,13 +499,18 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     this.update(dt);
     this.render();
 
-    if (this.gameState() === 'playing') {
+    if (this.gameState() === 'playing' || this.gameState() === 'minigame') {
       this.rafId = requestAnimationFrame(this.loop);
     }
   };
 
   private update(dt: number): void {
     const s = dt / 1000;
+    if (this.gameState() === 'minigame') {
+      this.mini?.update(s, this.miniMove());
+      if (this.mini?.done) this.finishMinigame();
+      return;
+    }
     this.clock += dt;
     this.staticT = Math.max(0, this.staticT - dt);
     this.hallT = Math.max(0, this.hallT - dt);
@@ -492,7 +548,6 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
       return;
     }
 
-    this.updateLamp(s);
     this.drainPower(s);
     if (this.blackout()) return;
 
@@ -501,6 +556,10 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
       if (this.jumpscareT >= 0) return;
     }
     this.updateOrganista(s);
+    if (this.jumpscareT >= 0) return;
+    this.updateBabcia(s);
+    if (this.jumpscareT >= 0) return;
+    this.updateDzwonnik(s);
     if (this.jumpscareT >= 0) return;
     this.updateAmbient(s);
   }
@@ -520,13 +579,19 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     this.oRoom = 'choir';
     this.oLeaving = 0;
     this.organPlaying.set(false);
+    this.bRoom = 'nave';
+    this.dRoom = 'tower';
+    this.ringLeft = 0;
+    this.ringEndT = 0;
+    this.deaf.set(false);
+    duckAudio(false);
     fnapSfx.powerOut();
   }
 
   private agg(who: Killer): number {
     const base = this.cfg()[who];
     if (base <= 0) return 0;
-    return (base + this.hours() * AGG_PER_HOUR) * (this.lampOut ? LAMP_OUT_AGG : 1);
+    return base + this.hours() * AGG_PER_HOUR;
   }
 
   // ---------- jan paweł ii ----------
@@ -601,11 +666,178 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     }
   }
 
+  // ---------- babcia z różańcem ----------
+
+  private babciaTolerance(): number {
+    return this.agg('babcia') >= 8 ? 2 : 3;
+  }
+
+  /**
+   * Door and light toggles are noisy. While she prays a decade, noise annoys her; enough of it and she
+   * comes to the office. While she waits at a door, touching that side's door or light is fatal.
+   */
+  private babciaNoise(weight: number, side: Side): void {
+    if (this.agg('babcia') <= 0 || this.jumpscareT >= 0) return;
+    if (this.bRoom === 'doorL' || this.bRoom === 'doorR') {
+      if (this.bRoom === (side === 'L' ? 'doorL' : 'doorR')) this.startJumpscare('babcia');
+      return;
+    }
+    if (this.bRoom !== 'nave' || this.bPhase !== 'pray') return;
+    this.bIrk += weight;
+    fnapSfx.shush();
+    if (this.bIrk >= this.babciaTolerance()) {
+      const busy = [...this.walkers.map((w) => w.room), this.oRoom, this.dRoom];
+      let to: Side = Math.random() < 0.5 ? 'L' : 'R';
+      if (busy.includes(to === 'L' ? 'doorL' : 'doorR')) to = to === 'L' ? 'R' : 'L';
+      this.bRoom = to === 'L' ? 'hallL' : 'hallR';
+      this.bT = 7;
+      this.babciaState.set('idzie!');
+      fnapSfx.whisper('Nie przeszkadzaj...');
+      this.toast('📿 Babcia wstała z ławki...', '#ffb3b3');
+    } else {
+      this.toast('📿 Ćśś!', '#ffd0d0');
+    }
+  }
+
+  private updateBabcia(s: number): void {
+    const agg = this.agg('babcia');
+    if (agg <= 0) return;
+
+    if (this.bRoom === 'nave') {
+      this.bPhaseT -= s;
+      if (this.bPhaseT <= 0) {
+        if (this.bPhase === 'pray') {
+          this.bPhase = 'break';
+          this.bPhaseT = Math.max(2.5, 5.5 - agg * 0.25);
+          fnapSfx.rosary(0.04);
+        } else {
+          this.bPhase = 'pray';
+          this.bPhaseT = 12 + Math.random() * 6;
+        }
+        this.babciaState.set(this.bPhase === 'pray' ? 'modli się' : 'przerwa');
+      }
+      this.bIrk = Math.max(0, this.bIrk - s / 25);
+      if (this.bPhase === 'pray') {
+        this.bMurmurT -= s;
+        if (this.bMurmurT <= 0) {
+          fnapSfx.murmur(0, 0.025);
+          this.bMurmurT = 1.6 + Math.random();
+        }
+      }
+      return;
+    }
+
+    if (this.bRoom === 'hallL' || this.bRoom === 'hallR') {
+      this.bT -= s;
+      if (this.bT <= 0) {
+        const left = this.bRoom === 'hallL';
+        this.bRoom = left ? 'doorL' : 'doorR';
+        this.bT = Math.max(5, 4 + agg * 0.3);
+        this.bMurmurT = 0.3;
+        this.babciaState.set('pod drzwiami!');
+        fnapSfx.step(left ? -1 : 1, 0.2);
+        this.toast(`📿 Babcia pod ${left ? 'lewymi' : 'prawymi'} drzwiami. Nie ruszaj ich!`, '#ff9a9a');
+      }
+      return;
+    }
+
+    // waiting at a door, praying under her breath; leaves if left in peace
+    const pan = this.bRoom === 'doorL' ? -1 : 1;
+    this.bMurmurT -= s;
+    if (this.bMurmurT <= 0) {
+      fnapSfx.murmur(pan, 0.08);
+      this.bMurmurT = 1.1;
+    }
+    this.bT -= s;
+    if (this.bT <= 0) {
+      this.bRoom = 'nave';
+      this.bIrk = 0;
+      this.bPhase = 'pray';
+      this.bPhaseT = 12;
+      this.babciaState.set('modli się');
+      this.toast('📿 Babcia wraca do ławki', '#c9b8ff');
+      fnapSfx.retreat();
+    }
+  }
+
+  // ---------- dzwonnik ----------
+
+  /**
+   * At every full hour he tolls the bell, drowning out every other sound. Sometimes he uses the noise
+   * to slip down to a door unheard; check the tower after the bells and close the door on him.
+   */
+  private updateDzwonnik(s: number): void {
+    this.shakeT = Math.max(0, this.shakeT - s);
+    const agg = this.agg('dzwonnik');
+    if (agg <= 0) return;
+
+    const minutes = START_MIN + (this.elapsed / NIGHT_SECONDS) * DURATION_MIN;
+    if (minutes >= this.nextBellMin) {
+      const hour = Math.floor(this.nextBellMin / 60) % 12 || 12;
+      this.nextBellMin += 60;
+      this.ringLeft = Math.min(6, hour);
+      this.ringT = 0;
+      this.deaf.set(true);
+      duckAudio(true);
+      this.dSneak = this.dRoom === 'tower' && Math.random() < Math.min(0.9, agg / 12);
+    }
+
+    if (this.ringLeft > 0) {
+      this.ringT -= s;
+      if (this.ringT <= 0) {
+        fnapSfx.bellToll();
+        this.ringLeft--;
+        this.ringT = 1.15;
+        this.shakeT = 0.6;
+        if (this.camsUp()) this.staticT = Math.max(this.staticT, 160);
+        if (this.ringLeft === 0) this.ringEndT = 1.2;
+      }
+    } else if (this.ringEndT > 0) {
+      this.ringEndT -= s;
+      if (this.ringEndT <= 0) {
+        this.deaf.set(false);
+        duckAudio(false);
+        if (this.dSneak) {
+          this.dSneak = false;
+          const busy = [...this.walkers.map((w) => w.room), this.oRoom, this.bRoom];
+          let side: Side = Math.random() < 0.5 ? 'L' : 'R';
+          if (busy.includes(side === 'L' ? 'doorL' : 'doorR')) side = side === 'L' ? 'R' : 'L';
+          if (!busy.includes(side === 'L' ? 'doorL' : 'doorR')) {
+            this.dRoom = side === 'L' ? 'doorL' : 'doorR';
+            this.dT = Math.max(3.5, 7.5 - agg * 0.35);
+            this.dClosedT = 0;
+          }
+        }
+      }
+    }
+
+    if (this.dRoom === 'doorL' || this.dRoom === 'doorR') {
+      const side: Side = this.dRoom === 'doorL' ? 'L' : 'R';
+      if (this.doorSig(side)()) {
+        this.dClosedT += s;
+        if (this.dClosedT >= 2.5) {
+          fnapSfx.bellClang(side === 'L' ? -1 : 1);
+          this.toast('🔔 Dzwonnik uderzył w drzwi i wrócił na wieżę', '#d9c27a');
+          this.dRoom = 'tower';
+        }
+      } else {
+        this.dT -= s;
+        if (this.dT <= 0) this.startJumpscare('dzwonnik');
+      }
+    }
+  }
+
   // ---------- ambient dread ----------
 
   private updateAmbient(s: number): void {
     const threat =
-      this.walkers.some((w) => w.room === 'doorL' || w.room === 'doorR') || this.oRoom === 'doorL' || this.oRoom === 'doorR';
+      this.walkers.some((w) => w.room === 'doorL' || w.room === 'doorR') ||
+      this.oRoom === 'doorL' ||
+      this.oRoom === 'doorR' ||
+      this.bRoom === 'doorL' ||
+      this.bRoom === 'doorR' ||
+      this.dRoom === 'doorL' ||
+      this.dRoom === 'doorR';
     if (threat) {
       this.heartT -= s;
       if (this.heartT <= 0) {
@@ -624,7 +856,8 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
       fnapSfx.whisper(line);
       this.toast(line, '#ff5e5e');
     } else if (roll < 0.5) {
-      this.hallKind = Math.random() < 0.5 ? 'pope' : 'organista';
+      const kinds: Killer[] = (['pope', 'organista', 'babcia', 'dzwonnik'] as Killer[]).filter((k) => this.agg(k) > 0);
+      this.hallKind = kinds[Math.floor(Math.random() * kinds.length)];
       this.hallT = 110;
       fnapSfx.noiseBurst();
     } else if (roll < 0.65) {
@@ -644,8 +877,12 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     if (this.jumpscareT >= 0) return;
     this.killer.set(who);
     this.jumpscareT = 0;
+    this.deaf.set(false);
+    duckAudio(false);
     this.camsUp.set(false);
     if (who === 'organista') fnapSfx.jumpscareOrganista();
+    else if (who === 'babcia') fnapSfx.jumpscareBabcia();
+    else if (who === 'dzwonnik') fnapSfx.jumpscareDzwonnik();
     else fnapSfx.jumpscare();
   }
 
@@ -653,9 +890,13 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     if (this.gameState() !== 'playing') return;
     this.timeText.set('06:00');
     this.nightPct.set(100);
-    this.gameState.set('won');
-    cancelAnimationFrame(this.rafId);
+    this.deaf.set(false);
+    duckAudio(false);
     fnapSfx.bells();
+    this.mini = new AtariMinigame(this.night());
+    this.miniKeys.clear();
+    this.miniPointer = 0;
+    this.gameState.set('minigame');
     const n = this.night();
     if (n < 5 && n + 1 > this.unlocked()) {
       this.unlocked.set(n + 1);
@@ -666,7 +907,54 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
       localStorage.setItem(BEATEN_KEY, '1');
     }
     this.saveBest();
+  }
+
+  private finishMinigame(): void {
+    this.mini = undefined;
+    this.gameState.set('won');
+    cancelAnimationFrame(this.rafId);
     this.render();
+  }
+
+  protected skipMinigame(): void {
+    if (this.gameState() === 'minigame') this.finishMinigame();
+  }
+
+  private miniMove(): number {
+    const k = this.miniKeys;
+    const dir = (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('a') ? 1 : 0);
+    return dir || this.miniPointer;
+  }
+
+  protected onCanvasPointer(event: PointerEvent, down: boolean): void {
+    if (this.gameState() !== 'minigame') return;
+    if (!down) {
+      this.miniPointer = 0;
+      return;
+    }
+    const rect = (event.target as HTMLElement).getBoundingClientRect();
+    this.miniPointer = event.clientX < rect.left + rect.width / 2 ? -1 : 1;
+  }
+
+  @HostListener('window:keyup', ['$event'])
+  protected onKeyUp(event: KeyboardEvent): void {
+    this.miniKeys.delete(event.key.toLowerCase());
+  }
+
+  private drawMinigame(): void {
+    if (!this.mini) return;
+    if (!this.miniCanvas) {
+      this.miniCanvas = document.createElement('canvas');
+      this.miniCanvas.width = PW;
+      this.miniCanvas.height = PH;
+    }
+    const g = this.miniCanvas.getContext('2d')!;
+    this.mini.draw(g);
+    const ctx = this.ctx;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.miniCanvas, 0, 0, PW, PH, 0, 0, W, H);
+    ctx.imageSmoothingEnabled = true;
+    if (this.scan) ctx.drawImage(this.scan, 0, 0);
   }
 
   // ---------- rendering ----------
@@ -677,8 +965,15 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     ctx.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
+    if (this.gameState() === 'minigame') {
+      this.drawMinigame();
+      return;
+    }
+
     if (this.jumpscareT >= 0 || this.gameState() === 'over') {
       if (this.killer() === 'organista') this.drawJumpscareOrganista();
+      else if (this.killer() === 'babcia') this.drawJumpscareBabcia();
+      else if (this.killer() === 'dzwonnik') this.drawJumpscareDzwonnik();
       else this.drawJumpscarePope();
       return;
     }
@@ -698,6 +993,8 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);
     if (this.hallKind === 'organista') this.drawOrganista(W / 2, H + 560, 3.1, 'front');
+    else if (this.hallKind === 'babcia') this.drawBabcia(W / 2, H + 420, 3.4, 'front');
+    else if (this.hallKind === 'dzwonnik') this.drawDzwonnik(W / 2, H + 560, 3.0, 'front');
     else this.drawPope(W / 2, H + 420, 3.2);
     ctx.restore();
   }
@@ -725,6 +1022,7 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     } else {
       fnapSfx.doorOpen();
     }
+    this.babciaNoise(1, side);
   }
 
   protected toggleLight(side: Side): void {
@@ -733,18 +1031,7 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     const sig = this.lightSig(side);
     sig.set(!sig());
     fnapSfx.light(sig());
-  }
-
-  protected refillLamp(): void {
-    if (!this.canAct() || !this.onChapelCam() || this.pourT > 0 || this.lamp >= 100) return;
-    this.lamp = Math.min(100, this.lamp + LAMP_REFILL);
-    this.lampPct.set(Math.ceil(this.lamp));
-    this.pourT = 0.45;
-    fnapSfx.pour();
-    if (this.lampOut) {
-      this.lampOut = false;
-      this.toast('🪔 Lampka znów płonie', '#ffd27a');
-    }
+    this.babciaNoise(0.5, side);
   }
 
   protected toggleCams(): void {
@@ -784,21 +1071,7 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     if (this.rightDoor()) rate += DRAIN_DOOR;
     if (this.leftLight()) rate += DRAIN_LIGHT;
     if (this.rightLight()) rate += DRAIN_LIGHT;
-    if (this.lampOut) rate += LAMP_OUT_DRAIN;
     this.spendPower(rate * this.cfg().drain * s);
-  }
-
-  private updateLamp(s: number): void {
-    this.pourT = Math.max(0, this.pourT - s);
-    if (this.lampOut) return;
-    this.lamp = Math.max(0, this.lamp - (LAMP_DRAIN_BASE + (this.night() - 1) * LAMP_DRAIN_PER_NIGHT) * s);
-    const pct = Math.ceil(this.lamp);
-    if (pct !== this.lampPct()) this.lampPct.set(pct);
-    if (this.lamp <= 0) {
-      this.lampOut = true;
-      fnapSfx.lampOut();
-      this.toast('🪔 Wieczna lampka zgasła! Wszyscy robią się śmielsi...', '#ff6b6b');
-    }
   }
 
   private spendPower(amount: number): void {
@@ -830,7 +1103,7 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
   }
 
   private moveWalker(w: Walker): void {
-    const others = this.walkers.filter((o) => o !== w).map((o) => o.room);
+    const others = [...this.walkers.filter((o) => o !== w).map((o) => o.room), this.oRoom, this.bRoom, this.dRoom];
     const options = NEXT[w.room].filter((r) => !((r === 'doorL' || r === 'doorR') && others.includes(r)));
     if (options.length === 0) return;
     const closer = options.filter((r) => DIST[r] < DIST[w.room]);
@@ -854,7 +1127,7 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
       if (this.oLeaving > 0) {
         this.oLeaving -= s;
         if (this.oLeaving <= 0) {
-          const busy = this.walkers.map((w) => w.room);
+          const busy = [...this.walkers.map((w) => w.room), this.bRoom, this.dRoom];
           let side: Side = Math.random() < 0.5 ? 'L' : 'R';
           if (busy.includes(side === 'L' ? 'doorL' : 'doorR')) side = side === 'L' ? 'R' : 'L';
           this.oRoom = side === 'L' ? 'hallL' : 'hallR';
@@ -1180,51 +1453,6 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     }
   }
 
-  /** Red sanctuary lamp hanging on a chain; the flame shrinks with the oil level. */
-  private drawSanctuaryLamp(x: number, top: number): void {
-    const ctx = this.ctx;
-    const k = this.lamp / 100;
-    const sway = Math.sin(this.clock / 900) * 3;
-    ctx.save();
-    ctx.strokeStyle = '#9a8a5a';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x, top);
-    ctx.lineTo(x + sway, top + 70);
-    ctx.stroke();
-    const cx = x + sway;
-    const cy = top + 86;
-    if (!this.lampOut) {
-      const g = ctx.createRadialGradient(cx, cy - 6, 0, cx, cy - 6, 30 + k * 50);
-      g.addColorStop(0, `rgba(255,60,40,${0.25 + k * 0.35})`);
-      g.addColorStop(1, 'rgba(255,60,40,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(cx - 90, cy - 90, 180, 180);
-      ctx.fillStyle = '#ffcf70';
-      ctx.beginPath();
-      ctx.ellipse(cx, cy - 10, 3 + k * 2, (3 + k * 7) * (0.9 + Math.random() * 0.2), 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = this.lampOut ? '#3a0d10' : '#b3141e';
-    ctx.beginPath();
-    ctx.moveTo(cx - 14, cy - 8);
-    ctx.lineTo(cx + 14, cy - 8);
-    ctx.lineTo(cx + 9, cy + 14);
-    ctx.lineTo(cx - 9, cy + 14);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#c9a227';
-    ctx.fillRect(cx - 16, cy - 10, 32, 4);
-    ctx.fillRect(cx - 6, cy + 14, 12, 4);
-    if (this.onChapelCam() && this.lamp < 100) {
-      ctx.font = 'bold 16px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = this.lampOut || this.lamp < 25 ? '#ff8080' : '#ffe0a0';
-      ctx.fillText(this.lampOut ? 'ZGASŁA! [R]' : `OLIWA ${Math.ceil(this.lamp)}% [R]`, cx, cy + 40);
-    }
-    ctx.restore();
-  }
-
   private box(wall: string, floor: string, side: string): { x: number; y: number; w: number; h: number } {
     const ctx = this.ctx;
     const b = { x: 150, y: 100, w: 420, h: 230 };
@@ -1456,11 +1684,442 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     }
   }
 
+  /** Hunched old woman in a dark coat and a red polka-dot headscarf, rosary in her hands. */
+  private drawBabcia(x: number, feetY: number, scale: number, pose: 'back' | 'front', alpha = 1, turn = 0): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.translate(x, feetY);
+    ctx.scale(scale, scale);
+    const scarf = '#6b1e24';
+
+    // thick stockings and coat
+    ctx.fillStyle = '#b9a58a';
+    ctx.fillRect(-20, -40, 14, 40);
+    ctx.fillRect(6, -40, 14, 40);
+    ctx.fillStyle = '#2b2422';
+    ctx.beginPath();
+    ctx.moveTo(-30, -150);
+    ctx.quadraticCurveTo(0, -168, 32, -146);
+    ctx.lineTo(44, -36);
+    ctx.lineTo(-44, -36);
+    ctx.closePath();
+    ctx.fill();
+    if (pose === 'front') {
+      ctx.fillStyle = '#4a3c36';
+      for (let by = -130; by < -50; by += 22) {
+        ctx.beginPath();
+        ctx.arc(0, by, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // hands folded with a rosary
+    if (pose === 'front') {
+      ctx.fillStyle = '#d9c2a8';
+      ctx.beginPath();
+      ctx.ellipse(0, -100, 14, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3a2418';
+      for (let i = 0; i < 9; i++) {
+        ctx.beginPath();
+        ctx.arc(-10 + Math.sin(i * 0.8) * 10, -94 + i * 5, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#c9a227';
+      ctx.fillRect(-2, -50, 4, 12);
+      ctx.fillRect(-6, -46, 12, 3);
+    }
+
+    // head and headscarf
+    const hy = -178;
+    const hx = pose === 'front' ? 4 : 0;
+    ctx.fillStyle = scarf;
+    ctx.beginPath();
+    ctx.ellipse(hx, hy, 26, 28, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (pose === 'back') {
+      // the knotted tail of the scarf hanging down her back
+      ctx.beginPath();
+      ctx.moveTo(-18, hy + 12);
+      ctx.lineTo(18, hy + 12);
+      ctx.lineTo(0, hy + 52);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#efe6d6';
+    for (const [dx, dy] of [[-14, -14], [6, -20], [16, -4], [-18, 6], [0, 12], [12, 16], [-6, -2]]) {
+      ctx.beginPath();
+      ctx.arc(hx + dx, hy + dy, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (pose === 'front') {
+      const fx = hx + turn * 4;
+      ctx.fillStyle = '#d9c2a8';
+      ctx.beginPath();
+      ctx.ellipse(fx, hy + 6, 15, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(90,50,30,0.5)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.arc(fx, hy - 4 + i * 2.5, 9 - i, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+      }
+      // milky, pupil-less eyes
+      ctx.fillStyle = '#e8eef0';
+      ctx.beginPath();
+      ctx.ellipse(fx - 6, hy + 3, 3.5, 2.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(fx + 6, hy + 3, 3.5, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // lips moving in prayer
+      ctx.fillStyle = '#5a2a24';
+      ctx.beginPath();
+      ctx.ellipse(fx, hy + 16, 4, 1.5 + Math.abs(Math.sin(this.clock / 120)) * 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // knot under the chin
+      ctx.fillStyle = scarf;
+      ctx.beginPath();
+      ctx.moveTo(fx - 6, hy + 24);
+      ctx.lineTo(fx + 6, hy + 24);
+      ctx.lineTo(fx + 10, hy + 36);
+      ctx.lineTo(fx - 2, hy + 30);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** In the nave she kneels in the front pew; on a corridor camera she shuffles towards you. */
+  private drawBabciaOnCam(room: Room): void {
+    if (this.agg('babcia') <= 0) return;
+    const ctx = this.ctx;
+    if (room === 'nave' && this.bRoom === 'nave') {
+      const tol = this.babciaTolerance();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, W, 352);
+      ctx.clip();
+      if (this.bIrk >= tol - 1 && this.bPhase === 'pray') {
+        // looking straight into the camera over her shoulder
+        this.drawBabcia(205, 430, 0.95, 'front', 1, 1);
+      } else {
+        this.drawBabcia(205, 430, 0.95, 'back');
+      }
+      ctx.restore();
+      ctx.fillStyle = '#3a2a1c';
+      ctx.fillRect(110, 350, 190, 18);
+    } else if (room === this.bRoom && (room === 'hallL' || room === 'hallR')) {
+      const k = 1 - Math.max(0, this.bT) / 7;
+      this.drawBabcia(W / 2 - 30, 400 + k * 50, 0.55 + k * 0.35, 'front', 0.95);
+    }
+  }
+
+  /**
+   * A rosary swings down in the dark, then her face presses close with a finger to her lips,
+   * the finger drops and she screams for silence.
+   */
+  private drawJumpscareBabcia(): void {
+    const ctx = this.ctx;
+    const t = Math.max(0, this.jumpscareT);
+    const shakeX = (Math.random() - 0.5) * (t > 650 ? 30 : 6);
+    const shakeY = (Math.random() - 0.5) * (t > 650 ? 30 : 6);
+    const scarf = '#6b1e24';
+
+    ctx.fillStyle = '#050304';
+    ctx.fillRect(0, 0, W, H);
+
+    const zoom = 0.45 + Math.min(1, t / 450) * 0.9;
+    ctx.save();
+    ctx.translate(W / 2 + shakeX, H / 2 + 30 + shakeY);
+    ctx.scale(zoom, zoom);
+    // scarf
+    ctx.fillStyle = scarf;
+    ctx.beginPath();
+    ctx.ellipse(0, -20, 220, 250, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#efe6d6';
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.4;
+      const r = 150 + (i % 4) * 18;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * r, -20 + Math.sin(a) * r, 9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // wrinkled face
+    ctx.fillStyle = '#cdb294';
+    ctx.beginPath();
+    ctx.ellipse(0, 20, 140, 170, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(80,40,20,0.55)';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      ctx.arc(0, -60 + i * 12, 90 - i * 8, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+    }
+    // milky eyes
+    ctx.fillStyle = '#e8eef0';
+    ctx.beginPath();
+    ctx.ellipse(-55, -6, 34, 22, 0, 0, Math.PI * 2);
+    ctx.ellipse(55, -6, 34, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(150,170,180,0.6)';
+    ctx.beginPath();
+    ctx.arc(-55, -4, 12, 0, Math.PI * 2);
+    ctx.arc(55, -4, 12, 0, Math.PI * 2);
+    ctx.fill();
+    // mouth: a thin line behind a raised finger, then a scream
+    const scream = t > 650;
+    ctx.fillStyle = '#1a0606';
+    ctx.beginPath();
+    ctx.ellipse(0, 110, scream ? 60 : 40, scream ? 40 + Math.abs(Math.sin(t / 40)) * 50 : 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (!scream) {
+      ctx.fillStyle = '#d9c2a8';
+      ctx.strokeStyle = '#6a4a34';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-14, 30, 28, 150, 14);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // rosary swinging down from above
+    const ang = Math.sin(t / 160) * 0.5;
+    ctx.save();
+    ctx.translate(W / 2, -20);
+    ctx.rotate(ang);
+    for (let i = 0; i < 22; i++) {
+      ctx.fillStyle = i === 21 ? '#c9a227' : '#3a2418';
+      ctx.beginPath();
+      ctx.arc(Math.sin(i * 0.4) * 30, i * 18, i === 21 ? 12 : 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = `rgba(90, 0, 10, ${0.12 + 0.12 * Math.sin(t / 45)})`;
+    ctx.fillRect(0, 0, W, H);
+    if (this.scan) ctx.drawImage(this.scan, 0, 0);
+    this.jumpText(scream ? 'CICHO!' : 'ĆŚŚŚ...', t, shakeX, shakeY, '#ffd0d0');
+  }
+
+  /** Gaunt bell-ringer in a grey hooded habit with a rope belt. `pull` raises his arms to the bell rope. */
+  private drawDzwonnik(x: number, feetY: number, scale: number, pose: 'front' | 'pull', alpha = 1, glow = false): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.translate(x, feetY);
+    ctx.scale(scale, scale);
+    if (glow) {
+      ctx.shadowColor = 'rgba(230,210,160,0.45)';
+      ctx.shadowBlur = 22;
+    }
+    ctx.fillStyle = '#4a463e';
+    ctx.beginPath();
+    ctx.moveTo(-26, -205);
+    ctx.lineTo(26, -205);
+    ctx.lineTo(50, 0);
+    ctx.lineTo(-50, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    // rope belt with a dangling knot
+    ctx.fillStyle = '#b8a070';
+    ctx.fillRect(-36, -110, 72, 6);
+    ctx.fillRect(6, -104, 4, 50);
+    ctx.beginPath();
+    ctx.arc(8, -52, 5, 0, Math.PI * 2);
+    ctx.fill();
+    // arms
+    ctx.strokeStyle = '#4a463e';
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    const pull = pose === 'pull' ? Math.abs(Math.sin(this.clock / 300)) * 20 : 0;
+    if (pose === 'pull') {
+      ctx.moveTo(-22, -196);
+      ctx.lineTo(-8, -280 + pull);
+      ctx.moveTo(22, -196);
+      ctx.lineTo(8, -268 + pull);
+    } else {
+      ctx.moveTo(-24, -196);
+      ctx.lineTo(-48, -90);
+      ctx.moveTo(24, -196);
+      ctx.lineTo(48, -90);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#c8c0b0';
+    ctx.beginPath();
+    if (pose === 'pull') {
+      ctx.ellipse(-8, -286 + pull, 9, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(8, -274 + pull, 9, 11, 0, 0, Math.PI * 2);
+    } else {
+      ctx.ellipse(-50, -80, 10, 14, 0, 0, Math.PI * 2);
+      ctx.ellipse(50, -80, 10, 14, 0, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    // hood with a face sunk in shadow
+    const hy = -230;
+    ctx.fillStyle = '#3a3630';
+    ctx.beginPath();
+    ctx.moveTo(-30, hy + 30);
+    ctx.quadraticCurveTo(-34, hy - 40, 0, hy - 44);
+    ctx.quadraticCurveTo(34, hy - 40, 30, hy + 30);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#a8a090';
+    ctx.beginPath();
+    ctx.ellipse(0, hy, 17, 23, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(20,16,12,0.55)';
+    ctx.fillRect(-17, hy - 23, 34, 12);
+    ctx.fillStyle = '#0c0a08';
+    ctx.beginPath();
+    ctx.ellipse(-7, hy - 2, 5, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(7, hy - 2, 5, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f0f0e0';
+    ctx.beginPath();
+    ctx.arc(-7, hy - 1, 1.2, 0, Math.PI * 2);
+    ctx.arc(7, hy - 1, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#2a2018';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-6, hy + 14);
+    ctx.lineTo(6, hy + 14);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Bell tower shaft: the bell swings while it tolls; he stands at the rope unless he has slipped away. */
+  private drawTowerScene(): void {
+    const ctx = this.ctx;
+    const b = this.box('#3a342c', '#2a241e', '#322c25');
+    // wooden beams
+    ctx.fillStyle = '#4a3420';
+    ctx.fillRect(b.x, b.y + 30, b.w, 10);
+    ctx.fillRect(b.x + 40, b.y, 10, b.h);
+    ctx.fillRect(b.x + b.w - 50, b.y, 10, b.h);
+    // the bell
+    const ringing = this.ringLeft > 0 || this.ringEndT > 0;
+    const ang = ringing ? Math.sin(this.clock / 180) * 0.35 : Math.sin(this.clock / 1400) * 0.03;
+    ctx.save();
+    ctx.translate(W / 2, b.y + 40);
+    ctx.rotate(ang);
+    const g = ctx.createLinearGradient(-70, 0, 70, 0);
+    g.addColorStop(0, '#6a4e1c');
+    g.addColorStop(0.5, '#c9a24a');
+    g.addColorStop(1, '#6a4e1c');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-26, 0);
+    ctx.quadraticCurveTo(-40, 60, -70, 110);
+    ctx.lineTo(70, 110);
+    ctx.quadraticCurveTo(40, 60, 26, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#2a1a0a';
+    ctx.beginPath();
+    ctx.ellipse(0, 110, 70, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // rope down to the floor
+    const ropeX = W / 2 + Math.sin(ang) * 120;
+    ctx.strokeStyle = '#b8a070';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(W / 2, b.y + 140);
+    ctx.quadraticCurveTo(ropeX, 300, W / 2 + 20 + Math.sin(this.clock / 700) * 6, 430);
+    ctx.stroke();
+    if (this.agg('dzwonnik') > 0 && this.dRoom === 'tower') {
+      this.drawDzwonnik(W / 2 + 20, 450, 0.82, ringing ? 'pull' : 'front');
+    }
+  }
+
+  /**
+   * A huge bell drops over you and tolls, every stroke a white flash; from inside the bell's dark mouth
+   * his hooded face rises towards you.
+   */
+  private drawJumpscareDzwonnik(): void {
+    const ctx = this.ctx;
+    const t = Math.max(0, this.jumpscareT);
+    const shakeX = (Math.random() - 0.5) * 28;
+    const shakeY = (Math.random() - 0.5) * 28;
+
+    ctx.fillStyle = '#060504';
+    ctx.fillRect(0, 0, W, H);
+
+    const drop = Math.min(1, t / 450);
+    ctx.save();
+    ctx.translate(W / 2 + shakeX, -200 + drop * 120 + shakeY);
+    ctx.rotate(Math.sin(t / 160) * 0.22 * (1 - Math.min(1, t / 1100)));
+    const g = ctx.createLinearGradient(-200, 0, 200, 0);
+    g.addColorStop(0, '#5a4018');
+    g.addColorStop(0.5, '#d2aa52');
+    g.addColorStop(1, '#5a4018');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-70, 0);
+    ctx.quadraticCurveTo(-110, 200, -230, 360);
+    ctx.lineTo(230, 360);
+    ctx.quadraticCurveTo(110, 200, 70, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#120a04';
+    ctx.beginPath();
+    ctx.ellipse(0, 360, 230, 46, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // his face rising out of the bell's mouth
+    const k = Math.max(0, Math.min(1, (t - 250) / 650));
+    if (k > 0) {
+      ctx.save();
+      ctx.translate(0, 330 + k * 40);
+      ctx.scale(0.6 + k * 1.3, 0.6 + k * 1.3);
+      ctx.fillStyle = '#3a3630';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 80, 95, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#a8a090';
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 52, 68, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0c0a08';
+      ctx.beginPath();
+      ctx.ellipse(-20, -2, 15, 18, 0, 0, Math.PI * 2);
+      ctx.ellipse(20, -2, 15, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fffbe0';
+      ctx.beginPath();
+      ctx.arc(-20, 0, 3, 0, Math.PI * 2);
+      ctx.arc(20, 0, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#140806';
+      ctx.beginPath();
+      ctx.ellipse(0, 46, 16, 8 + Math.abs(Math.sin(t / 45)) * 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // white flash on every stroke
+    const phase = (t % 330) / 330;
+    if (phase < 0.18) {
+      ctx.fillStyle = `rgba(255,250,230,${(0.18 - phase) * 4})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (this.scan) ctx.drawImage(this.scan, 0, 0);
+    this.jumpText('OSTATNI DZWON', t, shakeX, shakeY, '#ffe6a0');
+  }
+
   // ----- guard room (office) -----
 
   private drawOffice(): void {
     const ctx = this.ctx;
     const dark = this.blackout();
+    if (this.shakeT > 0) ctx.translate((Math.random() - 0.5) * 6 * this.shakeT, (Math.random() - 0.5) * 6 * this.shakeT);
 
     // stone wall
     const wall = ctx.createLinearGradient(0, 0, 0, H);
@@ -1555,7 +2214,7 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     ctx.stroke();
 
     // lighting overlay
-    let dim = 0.24 + (this.night() - 1) * 0.04 + (this.lampOut ? 0.12 : 0);
+    let dim = 0.24 + (this.night() - 1) * 0.04;
     if (this.power < 20 && !dark) dim = 0.34 + (this.flicker > 0.9 ? 0.25 : 0);
     if (dark) dim = 0.82 - (Math.random() < 0.04 ? 0.35 : 0);
     ctx.fillStyle = `rgba(0,0,0,${dim})`;
@@ -1566,6 +2225,15 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     vg.addColorStop(1, 'rgba(0,0,0,0.6)');
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, W, H);
+
+    if (this.deaf()) {
+      ctx.fillStyle = 'rgba(200,190,170,0.5)';
+      for (let i = 0; i < 40; i++) {
+        const x = (i * 97 + Math.sin(i) * 40 + 1000) % W;
+        const y = (this.clock / (4 + (i % 5)) + i * 53) % H;
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
 
     if (dark && this.outBarkaPlayed) {
       const t = this.outT - this.outBarkaAt;
@@ -1653,6 +2321,30 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     const oHere = this.agg('organista') > 0 ? this.oRoom : null;
     const organAtDoor = oHere === (side === 'L' ? 'doorL' : 'doorR');
     const organInHall = oHere === (side === 'L' ? 'hallL' : 'hallR');
+    const bHere = this.agg('babcia') > 0 ? this.bRoom : null;
+    const babciaAtDoor = bHere === (side === 'L' ? 'doorL' : 'doorR');
+    const dzwonAtDoor = this.agg('dzwonnik') > 0 && this.dRoom === (side === 'L' ? 'doorL' : 'doorR');
+    if (dzwonAtDoor && anim < 0.15) {
+      if (lit) {
+        this.drawDzwonnik(r.x + r.w / 2, r.y + r.h + 6, 1.1, 'front', 1, true);
+      } else {
+        // only the knot of his rope belt catches a little light
+        ctx.fillStyle = `rgba(184,160,112,${0.12 + 0.05 * Math.sin(this.clock / 350)})`;
+        ctx.beginPath();
+        ctx.arc(r.x + r.w / 2 + 9, r.y + r.h - 50, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (babciaAtDoor && anim < 0.15) {
+      // a small dark silhouette with a headscarf, barely visible
+      ctx.save();
+      ctx.globalAlpha = 0.16 + 0.06 * Math.sin(this.clock / 400);
+      ctx.filter = 'brightness(0.35)';
+      this.drawBabcia(r.x + r.w / 2, r.y + r.h + 4, 1.05, 'front');
+      ctx.restore();
+    } else if (lit && anim < 0.15 && bHere === (side === 'L' ? 'hallL' : 'hallR') && !inHall && !organInHall) {
+      this.drawBabcia(ix + iw / 2, iy + ih - 2, 0.32, 'front', 0.9);
+    }
     if (lit && anim < 0.15) {
       if (atDoor) this.drawPope(r.x + r.w / 2, r.y + r.h + 6, 1.22, 1, true);
       else if (organAtDoor) this.drawOrganista(r.x + r.w / 2, r.y + r.h + 6, 1.15, 'front', 1, true);
@@ -1741,6 +2433,7 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
       this.drawPope(px, py, ps, 0.95);
     }
     this.drawOrganistaOnCam(cam.room);
+    this.drawBabciaOnCam(cam.room);
 
     ctx.fillStyle = 'rgba(40, 95, 55, 0.28)';
     ctx.fillRect(0, 0, W, H);
@@ -1960,7 +2653,10 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
           ctx.fillRect(130 - i * 25, y, 130 + i * 20, 16);
           ctx.fillRect(460 + i * 5, y, 130 + i * 20, 16);
         }
-        this.drawSanctuaryLamp(W / 2 + 170, b.y);
+        break;
+      }
+      case 'tower': {
+        this.drawTowerScene();
         break;
       }
       case 'choir': {

@@ -6,10 +6,14 @@
       <div class="hud-pill">🌙 Noc {{ night() }}</div>
       <div class="hud-pill">🕘 {{ timeText() }}</div>
       <div class="hud-pill" [class.low]="lowPower()">🕯️ {{ powerPct() }}%</div>
-      <div class="hud-pill" [class.low]="!organPlaying() && gameState() === 'playing'" title="Organista na chórze (kamera 7)">
-        🎹 {{ organPlaying() ? '♪' : 'cisza' }}
+      @if (hasBabcia()) {
+        <div class="hud-pill" [class.low]="babciaAlert() && !deaf() && gameState() === 'playing'" title="Babcia z różańcem (kamera 2)">
+          📿 {{ deaf() ? '🔔' : babciaState() }}
+        </div>
+      }
+      <div class="hud-pill" [class.low]="!organPlaying() && !deaf() && gameState() === 'playing'" title="Organista na chórze (kamera 7)">
+        🎹 {{ deaf() ? '🔔' : organPlaying() ? '♪' : 'cisza' }}
       </div>
-      <div class="hud-pill" [class.low]="lampLow()" title="Wieczna lampka w kaplicy (kamera 4)">🪔 {{ lampPct() }}%</div>
       <div class="hud-pill">🪙 {{ score() }}</div>
       <div class="hud-pill">🏆 {{ best() }}</div>
       <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
@@ -21,7 +25,17 @@
   </div>
 
   <div class="stage">
-    <canvas #gameCanvas class="game-canvas"></canvas>
+    <canvas
+      #gameCanvas
+      class="game-canvas"
+      (pointerdown)="onCanvasPointer($event, true)"
+      (pointerup)="onCanvasPointer($event, false)"
+      (pointerleave)="onCanvasPointer($event, false)"
+    ></canvas>
+
+    @if (gameState() === 'minigame') {
+      <button class="ghost-btn skip-btn" (click)="skipMinigame()">Pomiń ⏭</button>
+    }
 
     @if (gameState() === 'start') {
       <div class="overlay start-overlay">
@@ -44,7 +58,7 @@
           {{ note() }}
         </div>
 
-        <p class="keys">A/D drzwi · Q/E światło · spacja kamery · 1–7 wybór kamery · R oliwa</p>
+        <p class="keys">A/D drzwi · Q/E światło · spacja kamery · 1–8 wybór kamery</p>
         <button class="primary-btn" (click)="startGame()">Zacznij noc {{ night() }}</button>
       </div>
     }
@@ -95,7 +109,6 @@
     @for (cam of cams; track cam.room; let i = $index) {
       <button [class.active]="camIndex() === i" (click)="selectCam(i)">{{ i + 1 }} · {{ cam.name }}</button>
     }
-    <button class="oil-btn" [disabled]="!onChapelCam()" (click)="refillLamp()">🛢️ Oliwa (R)</button>
   </div>
 
   <div class="controls">
