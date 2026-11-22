@@ -591,6 +591,30 @@ export const fnapSfx = {
     tone(60, 1500, { type: 'sawtooth', vol: 0.28, slide: -22 });
     popeSays('Ostatni dzwon!', 0.2, 0.8);
   },
+  /** Thin, distant children's choir: a soft "aaah". */
+  choir(vol = 0.03): void {
+    for (const f of [880, 1108.7, 1318.5]) {
+      tone(f, 900, { type: 'sine', vol, slide: 6 });
+      tone(f * 1.005, 900, { type: 'sine', vol: vol * 0.7, slide: -4 });
+    }
+  },
+  /** Plaster cracking. */
+  crack(): void {
+    noise(140, 0.3, 3200);
+    tone(240, 80, { type: 'square', vol: 0.06, slide: -120 });
+  },
+  shatter(): void {
+    noise(420, 0.35, 2600);
+    for (let i = 0; i < 6; i++) tone(1800 + Math.random() * 1600, 60, { type: 'triangle', vol: 0.05, delay: 40 + i * 50 });
+  },
+  jumpscareAniolek(): void {
+    for (const f of [880, 1108.7, 1318.5, 1760]) tone(f, 1500, { type: 'sine', vol: 0.09, slide: -300 });
+    noise(300, 0.4, 3000);
+    noise(300, 0.4, 2400, 400);
+    noise(500, 0.45, 1800, 800);
+    tone(70, 1500, { type: 'sawtooth', vol: 0.3, slide: -30 });
+    popeSays('Gloria!', 2, 0.9);
+  },
   noiseBurst(): void {
     noise(140, 0.35, 1800);
     tone(1400, 120, { type: 'sawtooth', vol: 0.08, slide: -900 });

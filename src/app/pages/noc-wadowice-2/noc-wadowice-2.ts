@@ -6,7 +6,7 @@ import { AtariMinigame, PH, PW } from './atari-minigames';
 type Room = 'museum' | 'nave' | 'crypt' | 'chapel' | 'choir' | 'tower' | 'hallL' | 'hallR' | 'doorL' | 'doorR';
 type Side = 'L' | 'R';
 type WalkerId = 'pope';
-type Killer = WalkerId | 'organista' | 'babcia' | 'dzwonnik';
+type Killer = WalkerId | 'organista' | 'babcia' | 'dzwonnik' | 'aniolek';
 
 interface CamDef {
   room: Room;
@@ -40,6 +40,7 @@ interface NightCfg {
   organista: number;
   babcia: number;
   dzwonnik: number;
+  aniolek: number;
   drain: number;
 }
 
@@ -95,6 +96,7 @@ const NIGHTS: NightCfg[] = [
     organista: 4,
     babcia: 0,
     dzwonnik: 0,
+    aniolek: 0,
     drain: 1,
   },
   {
@@ -106,6 +108,7 @@ const NIGHTS: NightCfg[] = [
     organista: 6,
     babcia: 4,
     dzwonnik: 0,
+    aniolek: 0,
     drain: 1.05,
   },
   {
@@ -117,15 +120,19 @@ const NIGHTS: NightCfg[] = [
     organista: 8,
     babcia: 6,
     dzwonnik: 5,
+    aniolek: 0,
     drain: 1.1,
   },
   {
     note:
-      'Proboszcz zabronił puszczać nagrania z organami. Mówi, że nikt dziś nie gra. To kto gra?',
+      'Z szopki w muzeum (kamera 1) zniknął gipsowy aniołek. Ktoś widział go w nawie, potem w krypcie. ' +
+      'Jeśli wypatrzysz go na kamerze, kliknij go, to się rozsypie i wróci na miejsce. Nie pozwól mu dojść ' +
+      'do stróżówki. A jeśli usiądzie na monitorze, strąć go, zanim zacznie śpiewać.',
     pope: 9,
     organista: 9,
     babcia: 8,
     dzwonnik: 7,
+    aniolek: 6,
     drain: 1.15,
   },
   {
@@ -134,6 +141,7 @@ const NIGHTS: NightCfg[] = [
     organista: 11,
     babcia: 10,
     dzwonnik: 10,
+    aniolek: 9,
     drain: 1.2,
   },
 ];
@@ -187,7 +195,19 @@ const DEATHS: Record<Killer, { title: string; text: string }> = {
   organista: { title: 'Fortissimo.', text: 'Organista zagrał Ci ostatnie amen.' },
   babcia: { title: 'Ćśś.', text: 'Babcia prosiła o ciszę. Nie posłuchałeś.' },
   dzwonnik: { title: 'Bim. Bam.', text: 'Dzwonnik zadzwonił ostatni raz. Dla Ciebie.' },
+  aniolek: { title: 'Gloria.', text: 'Gipsowy aniołek zszedł z szopki. Po Ciebie.' },
 };
+
+/** Where the plaster angel can perch on each camera (feet position in camera space). */
+const ANGEL_SPOTS: Partial<Record<Room, [number, number][]>> = {
+  museum: [[220, 404], [470, 392]],
+  nave: [[300, 348], [470, 438]],
+  crypt: [[205, 262], [525, 262]],
+  chapel: [[300, 222], [570, 410]],
+  hallL: [[260, 430], [470, 390]],
+  hallR: [[250, 390], [470, 430]],
+};
+const ANGEL_HIT = 36;
 
 const DOOR_RECT = {
   L: { x: 30, y: 90, w: 180, h: 360 },
@@ -282,6 +302,14 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
   private dT = 0;
   private dClosedT = 0;
   private shakeT = 0;
+
+  /** null = back in the nativity scene, 'office' = sitting on your monitor */
+  private aRoom: Room | 'office' | null = null;
+  private aPos: [number, number] = [0, 0];
+  private aStep = 0;
+  private aT = 15;
+  private aHits = 0;
+  private aShatter: { x: number; y: number; t: number; room: Room | 'office' } | null = null;
 
   private scareT = 20;
   private heartT = 0;
@@ -407,6 +435,11 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     this.ringEndT = 0;
     this.dSneak = false;
     this.shakeT = 0;
+    this.aRoom = null;
+    this.aStep = 0;
+    this.aT = 15 + Math.random() * 8;
+    this.aHits = 0;
+    this.aShatter = null;
     this.deaf.set(false);
     duckAudio(false);
 
@@ -561,6 +594,8 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     if (this.jumpscareT >= 0) return;
     this.updateDzwonnik(s);
     if (this.jumpscareT >= 0) return;
+    this.updateAniolek(s);
+    if (this.jumpscareT >= 0) return;
     this.updateAmbient(s);
   }
 
@@ -585,6 +620,8 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     this.ringEndT = 0;
     this.deaf.set(false);
     duckAudio(false);
+    this.aRoom = null;
+    this.aStep = 0;
     fnapSfx.powerOut();
   }
 
@@ -827,6 +864,76 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     }
   }
 
+  // ---------- gipsowy aniołek ----------
+
+  /**
+   * The plaster angel leaves the nativity scene and hops from camera to camera. Click it on a camera to
+   * shatter it back into the crib. After a few hops it perches on the monitor, blocking the cameras:
+   * knock it off with three clicks before it starts to sing.
+   */
+  private updateAniolek(s: number): void {
+    if (this.aShatter) {
+      this.aShatter.t += s;
+      if (this.aShatter.t > 0.7) this.aShatter = null;
+    }
+    const agg = this.agg('aniolek');
+    if (agg <= 0) return;
+
+    this.aT -= s;
+    if (this.aRoom === 'office') {
+      if (this.aT <= 0) this.startJumpscare('aniolek');
+      return;
+    }
+    if (this.aT > 0) return;
+    this.aT = Math.max(5, 12 - agg * 0.6) * (0.8 + Math.random() * 0.4);
+
+    if (this.aStep >= 3) {
+      this.aRoom = 'office';
+      this.aHits = 0;
+      this.aT = Math.max(4, 8 - agg * 0.3);
+      this.camsUp.set(false);
+      fnapSfx.choir(0.05);
+      this.toast('👼 Coś usiadło na monitorze...', '#fff0c0');
+      return;
+    }
+    const rooms = (Object.keys(ANGEL_SPOTS) as Room[]).filter((r) => r !== this.aRoom);
+    const room = rooms[Math.floor(Math.random() * rooms.length)];
+    const spots = ANGEL_SPOTS[room]!;
+    if (this.camsUp() && (CAMS[this.camIndex()].room === room || CAMS[this.camIndex()].room === this.aRoom)) this.staticT = 300;
+    this.aRoom = room;
+    this.aPos = spots[Math.floor(Math.random() * spots.length)];
+    this.aStep++;
+    fnapSfx.choir(0.012);
+  }
+
+  private clickAt(x: number, y: number): void {
+    if (!this.canAct() || this.agg('aniolek') <= 0 || !this.aRoom) return;
+    if (this.aRoom === 'office') {
+      if (this.camsUp() || Math.abs(x - 360) > 50 || y < 220 || y > 330) return;
+      this.aHits++;
+      if (this.aHits >= 3) {
+        this.shatterAngel(360, 300, 'office');
+      } else {
+        fnapSfx.crack();
+        this.aT += 0.6;
+      }
+      return;
+    }
+    if (!this.camsUp() || CAMS[this.camIndex()].room !== this.aRoom) return;
+    const [ax, ay] = this.aPos;
+    if (Math.hypot(x - ax, y - (ay - 30)) < ANGEL_HIT) this.shatterAngel(ax, ay - 30, this.aRoom);
+  }
+
+  private shatterAngel(x: number, y: number, room: Room | 'office'): void {
+    this.aShatter = { x, y, t: 0, room };
+    this.aRoom = null;
+    this.aStep = 0;
+    this.aHits = 0;
+    this.aT = 14 + Math.random() * 6;
+    fnapSfx.shatter();
+    this.toast('👼 Aniołek rozsypał się... wróci do szopki', '#fff0c0');
+  }
+
   // ---------- ambient dread ----------
 
   private updateAmbient(s: number): void {
@@ -837,7 +944,8 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
       this.bRoom === 'doorL' ||
       this.bRoom === 'doorR' ||
       this.dRoom === 'doorL' ||
-      this.dRoom === 'doorR';
+      this.dRoom === 'doorR' ||
+      this.aRoom === 'office';
     if (threat) {
       this.heartT -= s;
       if (this.heartT <= 0) {
@@ -856,7 +964,7 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
       fnapSfx.whisper(line);
       this.toast(line, '#ff5e5e');
     } else if (roll < 0.5) {
-      const kinds: Killer[] = (['pope', 'organista', 'babcia', 'dzwonnik'] as Killer[]).filter((k) => this.agg(k) > 0);
+      const kinds: Killer[] = (['pope', 'organista', 'babcia', 'dzwonnik', 'aniolek'] as Killer[]).filter((k) => this.agg(k) > 0);
       this.hallKind = kinds[Math.floor(Math.random() * kinds.length)];
       this.hallT = 110;
       fnapSfx.noiseBurst();
@@ -883,6 +991,7 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     if (who === 'organista') fnapSfx.jumpscareOrganista();
     else if (who === 'babcia') fnapSfx.jumpscareBabcia();
     else if (who === 'dzwonnik') fnapSfx.jumpscareDzwonnik();
+    else if (who === 'aniolek') fnapSfx.jumpscareAniolek();
     else fnapSfx.jumpscare();
   }
 
@@ -927,6 +1036,11 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
   }
 
   protected onCanvasPointer(event: PointerEvent, down: boolean): void {
+    if (this.gameState() === 'playing' && down) {
+      const rect = (event.target as HTMLElement).getBoundingClientRect();
+      this.clickAt(((event.clientX - rect.left) / rect.width) * W, ((event.clientY - rect.top) / rect.height) * H);
+      return;
+    }
     if (this.gameState() !== 'minigame') return;
     if (!down) {
       this.miniPointer = 0;
@@ -974,6 +1088,7 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
       if (this.killer() === 'organista') this.drawJumpscareOrganista();
       else if (this.killer() === 'babcia') this.drawJumpscareBabcia();
       else if (this.killer() === 'dzwonnik') this.drawJumpscareDzwonnik();
+      else if (this.killer() === 'aniolek') this.drawJumpscareAniolek();
       else this.drawJumpscarePope();
       return;
     }
@@ -995,6 +1110,7 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     if (this.hallKind === 'organista') this.drawOrganista(W / 2, H + 560, 3.1, 'front');
     else if (this.hallKind === 'babcia') this.drawBabcia(W / 2, H + 420, 3.4, 'front');
     else if (this.hallKind === 'dzwonnik') this.drawDzwonnik(W / 2, H + 560, 3.0, 'front');
+    else if (this.hallKind === 'aniolek') this.drawAniolek(W / 2, H + 120, 4.2, 1, 0.4);
     else this.drawPope(W / 2, H + 420, 3.2);
     ctx.restore();
   }
@@ -1036,6 +1152,10 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
 
   protected toggleCams(): void {
     if (!this.canAct()) return;
+    if (this.aRoom === 'office' && !this.camsUp()) {
+      this.toast('👼 Aniołek zasłania monitor! Strąć go (kliknij).', '#fff0c0');
+      return;
+    }
     this.camsUp.set(!this.camsUp());
     if (this.camsUp()) {
       this.leftLight.set(false);
@@ -2114,6 +2234,254 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     this.jumpText('OSTATNI DZWON', t, shakeX, shakeY, '#ffe6a0');
   }
 
+  /** Small plaster nativity angel: chipped cream paint, wings, gilded halo, painted dot eyes. */
+  private drawAniolek(x: number, feetY: number, scale: number, alpha = 1, cracks = 0): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.translate(x, feetY);
+    ctx.scale(scale, scale);
+    // wings
+    ctx.fillStyle = '#f4eedf';
+    ctx.strokeStyle = '#b8ae98';
+    ctx.lineWidth = 1.5;
+    for (const sx of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(sx * 20, -58, 18, 30, sx * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(sx * 12, -70 + i * 10);
+        ctx.lineTo(sx * 30, -60 + i * 12);
+        ctx.stroke();
+      }
+    }
+    // kneeling robe
+    ctx.fillStyle = '#efe6d2';
+    ctx.beginPath();
+    ctx.moveTo(-12, -62);
+    ctx.lineTo(12, -62);
+    ctx.lineTo(22, 0);
+    ctx.lineTo(-22, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#c9a227';
+    ctx.fillRect(-14, -34, 28, 3);
+    // praying hands
+    ctx.fillStyle = '#f3e8d6';
+    ctx.beginPath();
+    ctx.ellipse(0, -46, 4, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // head with curls and halo
+    ctx.fillStyle = '#f3e8d6';
+    ctx.beginPath();
+    ctx.arc(0, -74, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e2c98a';
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.arc(i * 4.5, -84 + Math.abs(i), 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#d9b440';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, -92, 11, 3.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // painted eyes and a small singing mouth
+    ctx.fillStyle = '#1a1410';
+    ctx.beginPath();
+    ctx.arc(-4, -74, 1.6, 0, Math.PI * 2);
+    ctx.arc(4, -74, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#9a4a4a';
+    ctx.beginPath();
+    ctx.ellipse(0, -68, 1.8, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // chipped paint
+    ctx.fillStyle = 'rgba(120,110,96,0.6)';
+    ctx.fillRect(8, -30, 4, 3);
+    ctx.fillRect(-15, -12, 3, 3);
+    ctx.fillRect(5, -80, 2, 2);
+    if (cracks > 0) {
+      ctx.strokeStyle = '#3a2a20';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-2, -85);
+      ctx.lineTo(2, -76);
+      ctx.lineTo(-3, -66);
+      if (cracks > 0.4) {
+        ctx.moveTo(6, -60);
+        ctx.lineTo(2, -40);
+        ctx.lineTo(8, -20);
+      }
+      if (cracks > 0.7) {
+        ctx.moveTo(-14, -55);
+        ctx.lineTo(-6, -30);
+        ctx.lineTo(-12, -8);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawShards(): void {
+    const sh = this.aShatter;
+    if (!sh) return;
+    const ctx = this.ctx;
+    const k = sh.t / 0.7;
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.fillStyle = '#efe6d2';
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + i;
+      const d = 10 + k * 60;
+      ctx.fillRect(sh.x + Math.cos(a) * d, sh.y + Math.sin(a) * d + k * k * 40, 4, 3);
+    }
+    ctx.fillStyle = 'rgba(230,225,210,0.4)';
+    ctx.beginPath();
+    ctx.arc(sh.x, sh.y, 10 + k * 40, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** Nativity scene in the museum: the angel's place on the stable roof is the tell when it's gone. */
+  private drawNativity(x: number, y: number): void {
+    const ctx = this.ctx;
+    ctx.fillStyle = '#4a3018';
+    ctx.fillRect(x - 46, y - 40, 92, 40);
+    ctx.fillStyle = '#6a4424';
+    ctx.beginPath();
+    ctx.moveTo(x - 56, y - 38);
+    ctx.lineTo(x, y - 66);
+    ctx.lineTo(x + 56, y - 38);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#d9c27a';
+    ctx.fillRect(x - 14, y - 12, 28, 8);
+    for (const [fx, c] of [[-30, '#2f5fb3'], [30, '#7a5a3a']] as [number, string][]) {
+      ctx.fillStyle = c;
+      ctx.fillRect(x + fx - 5, y - 26, 10, 22);
+      ctx.fillStyle = '#e8c8a0';
+      ctx.beginPath();
+      ctx.arc(x + fx, y - 30, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (this.agg('aniolek') <= 0 || this.aRoom === null) {
+      this.drawAniolek(x, y - 62, 0.32);
+    } else {
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.beginPath();
+      ctx.ellipse(x, y - 63, 6, 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /**
+   * The angel's face fills the screen and cracks; chunks of plaster fall away revealing darkness and
+   * glowing eyes, while its wings spread to the edges of the screen.
+   */
+  private drawJumpscareAniolek(): void {
+    const ctx = this.ctx;
+    const t = Math.max(0, this.jumpscareT);
+    const shakeX = (Math.random() - 0.5) * 24;
+    const shakeY = (Math.random() - 0.5) * 24;
+    ctx.fillStyle = '#0a0806';
+    ctx.fillRect(0, 0, W, H);
+
+    const zoom = 0.5 + Math.min(1, t / 350) * 0.75;
+    ctx.save();
+    ctx.translate(W / 2 + shakeX, H / 2 + 20 + shakeY);
+    ctx.scale(zoom, zoom);
+    // wings spreading out
+    const spread = Math.min(1, t / 500);
+    ctx.fillStyle = '#f4eedf';
+    for (const sx of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(sx * (180 + spread * 120), -20, 150, 260, sx * (0.6 - spread * 0.3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // halo
+    ctx.strokeStyle = '#d9b440';
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.ellipse(0, -230, 140, 34, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // plaster face
+    ctx.fillStyle = '#efe4d0';
+    ctx.beginPath();
+    ctx.arc(0, -10, 190, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e2c98a';
+    for (let i = -4; i <= 4; i++) {
+      ctx.beginPath();
+      ctx.arc(i * 40, -180 + Math.abs(i) * 8, 34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // painted eyes, then the plaster around them falls away
+    const broken = t > 550;
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    if (broken) {
+      ctx.ellipse(-70, -20, 52, 46, 0.2, 0, Math.PI * 2);
+      ctx.ellipse(70, -20, 52, 46, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(0, 110, 70, 50 + Math.abs(Math.sin(t / 40)) * 30, 0, 0, Math.PI * 2);
+    } else {
+      ctx.arc(-60, -20, 12, 0, Math.PI * 2);
+      ctx.arc(60, -20, 12, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    if (broken) {
+      ctx.fillStyle = '#ff3020';
+      ctx.shadowColor = '#ff3020';
+      ctx.shadowBlur = 20;
+      ctx.beginPath();
+      ctx.arc(-70, -16, 7, 0, Math.PI * 2);
+      ctx.arc(70, -16, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    } else {
+      ctx.fillStyle = '#9a4a4a';
+      ctx.beginPath();
+      ctx.ellipse(0, 80, 18, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // cracks spreading from the forehead
+    ctx.strokeStyle = '#3a2a20';
+    ctx.lineWidth = 5;
+    const k = Math.min(1, t / 500);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + 0.3;
+      ctx.beginPath();
+      ctx.moveTo(0, -60);
+      let px = 0;
+      let py = -60;
+      for (let j = 1; j <= 5; j++) {
+        const r = j * 40 * k;
+        px = Math.cos(a + Math.sin(i * 7 + j) * 0.3) * r;
+        py = -60 + Math.sin(a + Math.cos(i * 3 + j) * 0.3) * r;
+        ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // falling plaster chunks
+    if (broken) {
+      ctx.fillStyle = '#efe4d0';
+      for (let i = 0; i < 16; i++) {
+        const fall = ((t - 550) / 1000) * (300 + (i % 5) * 80);
+        ctx.fillRect(((i * 113) % W) + shakeX, 120 + (i % 4) * 60 + fall, 14 + (i % 3) * 6, 10 + (i % 2) * 8);
+      }
+    }
+    ctx.fillStyle = `rgba(255, 240, 200, ${0.08 + 0.08 * Math.sin(t / 60)})`;
+    ctx.fillRect(0, 0, W, H);
+    if (this.scan) ctx.drawImage(this.scan, 0, 0);
+    this.jumpText('GLORIA!', t, shakeX, shakeY, '#fff0c0');
+  }
+
   // ----- guard room (office) -----
 
   private drawOffice(): void {
@@ -2178,6 +2546,11 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     }
     ctx.fillStyle = '#16161c';
     ctx.fillRect(352, 388, 16, 8);
+    if (this.aRoom === 'office') {
+      const shake = this.aHits > 0 ? (Math.random() - 0.5) * 3 : 0;
+      this.drawAniolek(360 + shake, 322, 0.9, 1, this.aHits / 3);
+    }
+    if (this.aShatter?.room === 'office') this.drawShards();
 
     // candle = power
     const p = this.power / 100;
@@ -2434,6 +2807,10 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
     }
     this.drawOrganistaOnCam(cam.room);
     this.drawBabciaOnCam(cam.room);
+    if (this.agg('aniolek') > 0 && this.aRoom === cam.room) {
+      this.drawAniolek(this.aPos[0], this.aPos[1], 0.55);
+    }
+    if (this.aShatter && this.aShatter.room === cam.room) this.drawShards();
 
     ctx.fillStyle = 'rgba(40, 95, 55, 0.28)';
     ctx.fillRect(0, 0, W, H);
@@ -2576,6 +2953,7 @@ export class NocWadowice2Game implements AfterViewInit, OnDestroy {
         ctx.fillStyle = '#d9c27a';
         ctx.font = 'bold 11px Georgia, serif';
         ctx.fillText('JAN PAWEŁ II', W / 2, 352);
+        this.drawNativity(570, 420);
         break;
       }
       case 'nave': {

@@ -20,6 +20,8 @@ const C = {
   wood: '#6a3c14',
   green: '#30a040',
   purple: '#7030a0',
+  yellow: '#f0c818',
+  yellowDark: '#a88408',
 };
 
 const TITLES = ['POMNIK', 'BABCIA', 'CHÓR', 'KRYPTA', 'OSTATNIA MSZA'];
@@ -246,6 +248,45 @@ export class AtariMinigame {
     g.fillRect(this.dir > 0 ? px + 7 : px - 1, FLOOR - 8, 1, 1);
   }
 
+  /**
+   * Żółty Pan: the yellow man who lurks in every minigame. Blocky, faceless except for two white dots
+   * and a too-wide grin; `run` animates his legs, `carry` puts a stolen kremówka in his hands.
+   */
+  private yellowGuy(g: CanvasRenderingContext2D, x: number, opts: { run?: boolean; carry?: boolean; face?: number } = {}): void {
+    const px = Math.round(x);
+    const step = opts.run ? Math.floor(this.t * 10) % 2 : 0;
+    g.fillStyle = C.yellowDark;
+    g.fillRect(px + 1, FLOOR - 5, 2, 5 - step);
+    g.fillRect(px + 5, FLOOR - 5, 2, 4 + step);
+    g.fillStyle = C.yellow;
+    g.fillRect(px, FLOOR - 14, 8, 9);
+    g.fillRect(px + 1, FLOOR - 20, 6, 6);
+    g.fillStyle = C.yellowDark;
+    g.fillRect(px, FLOOR - 9, 8, 1);
+    // white dot eyes and a too-wide grin
+    g.fillStyle = C.white;
+    g.fillRect(px + 2, FLOOR - 18, 1, 1);
+    g.fillRect(px + 5, FLOOR - 18, 1, 1);
+    g.fillRect(px + 1, FLOOR - 16, 6, 1);
+    if (opts.carry) this.cake(g, px + 8, FLOOR - 11);
+  }
+
+  /** Close-up of Żółty Pan's face (used for the crypt scare). */
+  private yellowFace(g: CanvasRenderingContext2D, x: number, y: number): void {
+    g.fillStyle = C.yellow;
+    g.fillRect(x, y, 16, 18);
+    g.fillStyle = C.yellowDark;
+    g.fillRect(x, y + 14, 16, 4);
+    g.fillStyle = C.white;
+    g.fillRect(x + 3, y + 5, 2, 2);
+    g.fillRect(x + 11, y + 5, 2, 2);
+    g.fillRect(x + 2, y + 11, 12, 2);
+    g.fillStyle = C.black;
+    g.fillRect(x + 4, y + 11, 1, 2);
+    g.fillRect(x + 7, y + 11, 1, 2);
+    g.fillRect(x + 10, y + 11, 1, 2);
+  }
+
   private cake(g: CanvasRenderingContext2D, x: number, y: number): void {
     g.fillStyle = C.gold;
     g.fillRect(x, y, 5, 1);
@@ -309,6 +350,8 @@ export class AtariMinigame {
     g.fillRect(146, 54, 10, 2);
     g.fillStyle = '#20180c';
     g.fillRect(166, 76, 12, FLOOR - 76);
+    // someone is already waiting in the doorway you are heading for
+    if (this.px > 140) this.yellowGuy(g, 168);
     // pews
     for (const x of [40, 80, 120]) {
       g.fillStyle = C.wood;
@@ -340,6 +383,8 @@ export class AtariMinigame {
 
   private drawChoir(g: CanvasRenderingContext2D): void {
     this.room(g, '#201810', C.floor);
+    // peeking out from behind the pipes once the organist sits down
+    if (this.revealT > 0.7) this.yellowGuy(g, 127);
     // organ pipes and console
     for (let i = 0; i < 9; i++) {
       const h = 36 - Math.abs(i - 4) * 4;
@@ -380,14 +425,8 @@ export class AtariMinigame {
       g.fillRect(x - 4, 102, 8, 2);
     }
     if (this.revealT >= 0) {
-      // a pale face right in front of you
-      const fx = Math.round(this.px) + 12;
-      g.fillStyle = '#e0e0d0';
-      g.fillRect(fx, 82, 14, 18);
-      g.fillStyle = C.black;
-      g.fillRect(fx + 2, 86, 4, 4);
-      g.fillRect(fx + 8, 86, 4, 4);
-      g.fillRect(fx + 4, 94, 6, 4);
+      // his grinning face right in front of you
+      this.yellowFace(g, Math.round(this.px) + 12, 82);
     }
     this.player(g, this.px);
     // darkness everywhere except a small circle of torchlight
@@ -416,6 +455,8 @@ export class AtariMinigame {
       g.fillStyle = C.wood;
       g.fillRect(x, 104, 24, 3);
     }
+    // the one who stands at the altar instead of the priest
+    if (this.revealT > 0.8) this.yellowGuy(g, 152);
     this.player(g, this.px);
   }
 
@@ -423,6 +464,30 @@ export class AtariMinigame {
     const a = Math.min(0.85, this.outroT / 1.5);
     g.fillStyle = `rgba(0,0,0,${a})`;
     g.fillRect(0, 0, PW, PH);
+
+    // Żółty Pan stays bright while everything else fades to black
+    const t = this.outroT;
+    switch (this.night) {
+      case 1:
+        if (t < 1.6) {
+          this.cake(g, Math.round(this.dropX), FLOOR - 4);
+          this.yellowGuy(g, -10 + (this.dropX - 2) * (t / 1.6), { run: true });
+        } else {
+          this.yellowGuy(g, this.dropX - 8 - (t - 1.6) * 60, { run: true, carry: true });
+        }
+        break;
+      case 2:
+        this.yellowGuy(g, 168);
+        break;
+      case 3:
+        g.fillStyle = C.white;
+        g.fillRect(129, FLOOR - 18, 1, 1);
+        g.fillRect(132, FLOOR - 18, 1, 1);
+        break;
+      case 5:
+        this.yellowGuy(g, Math.max(Math.round(this.px) + 14, 152 - t * 14), { run: true });
+        break;
+    }
     const lines = OUTRO[this.night - 1] ?? [];
     lines.forEach((line, i) => {
       if (this.outroT > 0.6 + i * 1.8) this.text(g, line, PW / 2, 60 + i * 14, i === 0 ? C.red : C.white);
