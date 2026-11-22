@@ -10,6 +10,9 @@
       </div>
       <div class="hud-pill">📍 {{ meters() }} m</div>
       <div class="hud-pill">🏆 {{ best() }}</div>
+      <button class="icon-btn" (click)="toggleMusic()" [attr.aria-label]="musicOn() ? 'Wyłącz muzykę' : 'Włącz muzykę'">
+        {{ musicOn() ? '🔊' : '🔇' }}
+      </button>
       <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
     </div>
   </header>
@@ -71,4 +74,15 @@
     <button (click)="slide()" aria-label="Ślizg">⤵ Ślizg</button>
     <button (click)="moveLane(1)" aria-label="Prawo">▶</button>
   </div>
+
+  <footer class="music-bar">
+    <iframe
+      #musicFrame
+      [src]="musicEmbedUrl"
+      class="music-frame"
+      allow="autoplay; encrypted-media; picture-in-picture"
+      title="Muzyka w tle"
+    ></iframe>
+    <span>🎵 W tle leci <a [href]="musicLink" target="_blank" rel="noopener">muzyka</a></span>
+  </footer>
 </div>

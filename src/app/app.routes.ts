@@ -34,6 +34,6 @@ export const routes: Routes = [
   { path: 'waz-watykanski', component: WazWatykanskiGame, title: 'Wąż Watykański' },
   { path: 'kremowkoid', component: KremowkoidGame, title: 'Kremówkoid' },
   { path: 'pielgrzymka', component: PielgrzymkaGame, title: 'Pielgrzymka' },
-  { path: 'noc-w-wadowicach', component: NocWadowiceGame, title: 'Noc w Wadowicach' },
+  { path: 'noc-w-wadowicach', component: NocWadowiceGame, title: '5 nocy w Wadowicach' },
   { path: '**', redirectTo: '' },
 ];

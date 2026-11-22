@@ -1,10 +1,12 @@
-<div class="game-shell">
+<div class="game-shell" #shell [style.transform]="'scale(' + fitScale() + ')'">
   <header class="topbar">
-    <h1>🕯️ Noc w Wadowicach <span>Przetrwaj do 6:00!</span></h1>
+    <h1>🕯️ 5 nocy w Wadowicach <span>Przetrwaj do 6:00!</span></h1>
 
     <div class="hud">
+      <div class="hud-pill">🌙 Noc {{ night() }}</div>
       <div class="hud-pill">🕘 {{ timeText() }}</div>
       <div class="hud-pill" [class.low]="lowPower()">🕯️ {{ powerPct() }}%</div>
+      <div class="hud-pill" [class.low]="lampLow()" title="Wieczna lampka w kaplicy (kamera 4)">🪔 {{ lampPct() }}%</div>
       <div class="hud-pill">🍰 {{ score() }}</div>
       <div class="hud-pill">🏆 {{ best() }}</div>
       <a routerLink="/" class="icon-btn" aria-label="Menu">🏠</a>
@@ -19,50 +21,79 @@
     <canvas #gameCanvas class="game-canvas"></canvas>
 
     @if (gameState() === 'start') {
-      <div class="overlay">
-        <h2>Noc w Wadowicach</h2>
+      <div class="overlay start-overlay">
+        <h2>5 nocy w Wadowicach{{ beaten() ? ' ⭐' : '' }}</h2>
         <p>
-          Jesteś nocnym stróżem w cukierni z kremówkami. Dziś w nocy <strong>papież</strong> wstaje z cokołu i chodzi po budynku.<br />
-          Przetrwaj od <strong>21:37 do 6:00</strong>. Papieża zobaczysz na 📹 kamerach, a gdy dojdzie do drzwi,
-          <strong>zamknij je</strong> 🚪. Jeśli drzwi będą otwarte, dopadnie Cię.<br />
-          Kamery, drzwi i światła zużywają świeczkę 🕯️. Gdy zgaśnie, zostaniesz w ciemności.<br />
-          Papież nie lubi, gdy na niego patrzysz, więc spowolni, gdy trzymasz go na kamerze.<br />
-          <em>Klawisze: A/D drzwi, Q/E światło, spacja kamery, 1–6 wybór kamery. Przy kamerach drzwi i światła nie działają.</em>
+          Jesteś nocnym stróżem w cukierni z kremówkami. Przetrwaj od <strong>21:37 do 6:00</strong>.
+          Kamery, drzwi i światła zużywają świeczkę 🕯️.
         </p>
-        <button class="primary-btn" (click)="startGame()">Zacznij zmianę</button>
+
+        <div class="night-select">
+          @for (n of nightNumbers; track n) {
+            <button [class.active]="night() === n" [disabled]="n > unlocked()" (click)="selectNight(n)">
+              {{ n > unlocked() ? '🔒' : 'Noc ' + n }}
+            </button>
+          }
+        </div>
+
+        <div class="note">
+          <strong>📝 Notatka od kierownika, noc {{ night() }}:</strong><br />
+          {{ note() }}
+        </div>
+
+        <p class="keys">A/D drzwi · Q/E światło · spacja kamery · 1–7 wybór kamery · R oliwa{{ hasTeresa() ? ' · F kremówka' : '' }}</p>
+        <button class="primary-btn" (click)="startGame()">Zacznij noc {{ night() }}</button>
       </div>
     }
 
     @if (gameState() === 'over') {
-      <div class="overlay">
-        <h2>Co?!</h2>
+      <div class="overlay death-overlay">
+        <h2>{{ death().title }}</h2>
         <p>
-          Papież odzyskał kremówki. Padłeś o <strong>{{ timeText() }}</strong>.<br />
+          {{ death().text }}<br />
+          Noc {{ night() }}, padłeś o <strong>{{ timeText() }}</strong>.<br />
           Utarg: <strong>{{ score() }}</strong> 🍰 · Rekord: <strong>{{ best() }}</strong>
         </p>
-        <button class="primary-btn" (click)="startGame()">Spróbuj jeszcze raz</button>
+        <div class="btn-row">
+          <button class="primary-btn" (click)="startGame()">Spróbuj jeszcze raz</button>
+          <button class="ghost-btn" (click)="backToMenu()">Wybór nocy</button>
+        </div>
       </div>
     }
 
     @if (gameState() === 'won') {
       <div class="overlay">
-        <h2>🔔 06:00!</h2>
-        <p>
-          Przetrwałeś noc w Wadowicach!<br />
-          Utarg: <strong>{{ score() }}</strong> 🍰 · Rekord: <strong>{{ best() }}</strong>
-        </p>
-        <button class="primary-btn" (click)="startGame()">Zagraj ponownie</button>
+        @if (night() < 5) {
+          <h2>🔔 06:00!</h2>
+          <p>
+            Przetrwałeś noc {{ night() }}. Następna będzie gorsza.<br />
+            Utarg: <strong>{{ score() }}</strong> 🍰 · Rekord: <strong>{{ best() }}</strong>
+          </p>
+          <div class="btn-row">
+            <button class="primary-btn" (click)="nextNight()">Noc {{ night() + 1 }} →</button>
+            <button class="ghost-btn" (click)="backToMenu()">Wybór nocy</button>
+          </div>
+        } @else {
+          <h2>⭐ Przetrwałeś 5 nocy w Wadowicach!</h2>
+          <p>
+            Kierownik nie przyszedł rano do pracy. Na jego biurku leżała tylko jedna, nadgryziona kremówka...<br />
+            Utarg: <strong>{{ score() }}</strong> 🍰 · Rekord: <strong>{{ best() }}</strong>
+          </p>
+          <div class="btn-row">
+            <button class="primary-btn" (click)="backToMenu()">Wybór nocy</button>
+          </div>
+        }
       </div>
     }
   </div>
 
-  @if (camsUp() && gameState() === 'playing') {
-    <div class="cam-bar">
-      @for (cam of cams; track cam.room; let i = $index) {
-        <button [class.active]="camIndex() === i" (click)="selectCam(i)">{{ i + 1 }} · {{ cam.name }}</button>
-      }
-    </div>
-  }
+  <!-- always laid out (just hidden) so opening the cameras does not resize the whole game -->
+  <div class="cam-bar" [class.idle]="!(camsUp() && gameState() === 'playing')">
+    @for (cam of cams; track cam.room; let i = $index) {
+      <button [class.active]="camIndex() === i" (click)="selectCam(i)">{{ i + 1 }} · {{ cam.name }}</button>
+    }
+    <button class="oil-btn" [disabled]="!onChapelCam()" (click)="refillLamp()">🛢️ Oliwa (R)</button>
+  </div>
 
   <div class="controls">
     <button [class.active]="leftDoor()" [disabled]="gameState() !== 'playing' || camsUp() || blackout()" (click)="toggleDoor('L')">
@@ -78,6 +109,15 @@
     <button class="cam-btn" [class.active]="camsUp()" [disabled]="gameState() !== 'playing' || blackout()" (click)="toggleCams()">
       📹 Kamery
     </button>
+    @if (hasTeresa()) {
+      <button
+        [class.active]="teresaHere()"
+        [disabled]="gameState() !== 'playing' || camsUp() || blackout() || !teresaHere()"
+        (click)="giveAlms()"
+      >
+        🍰 Kremówka
+      </button>
+    }
     <button
       [class.active]="rightLight()"
       [disabled]="gameState() !== 'playing' || camsUp() || blackout() || rightDoor()"

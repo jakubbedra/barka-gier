@@ -1,5 +1,36 @@
 let ctx: AudioContext | undefined;
 
+/** Sustained organ-like note: soft attack, hold, release. `wobble` detunes it for a sick, out-of-tune sound. */
+function organNote(freq: number, ms: number, vol: number, wobble = 0, delay = 0): void {
+  const a = audio();
+  if (!a) return;
+  const t0 = a.currentTime + delay / 1000;
+  const t1 = t0 + ms / 1000;
+  const gain = a.createGain();
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.linearRampToValueAtTime(vol, t0 + 0.08);
+  gain.gain.setValueAtTime(vol, Math.max(t0 + 0.09, t1 - 0.45));
+  gain.gain.exponentialRampToValueAtTime(0.0001, t1);
+  gain.connect(a.destination);
+  const partials: [number, OscillatorType, number][] = [
+    [1, 'sine', 1],
+    [2, 'triangle', 0.45],
+    [0.5, 'sine', 0.6],
+    [3, 'sine', 0.15],
+  ];
+  for (const [mult, type, amp] of partials) {
+    const osc = a.createOscillator();
+    const g = a.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq * mult, t0);
+    if (wobble) osc.frequency.linearRampToValueAtTime(freq * mult * (1 - wobble), t1);
+    g.gain.value = amp;
+    osc.connect(g).connect(gain);
+    osc.start(t0);
+    osc.stop(t1 + 0.05);
+  }
+}
+
 function audio(): AudioContext | undefined {
   if (typeof window === 'undefined' || !window.AudioContext) return undefined;
   ctx ??= new AudioContext();
@@ -12,9 +43,10 @@ interface ToneOpts {
   vol?: number;
   slide?: number;
   delay?: number;
+  pan?: number;
 }
 
-function tone(freq: number, ms: number, { type = 'square', vol = 0.12, slide = 0, delay = 0 }: ToneOpts = {}): void {
+function tone(freq: number, ms: number, { type = 'square', vol = 0.12, slide = 0, delay = 0, pan = 0 }: ToneOpts = {}): void {
   const a = audio();
   if (!a) return;
   const t0 = a.currentTime + delay / 1000;
@@ -26,7 +58,13 @@ function tone(freq: number, ms: number, { type = 'square', vol = 0.12, slide = 0
   if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t1);
   gain.gain.setValueAtTime(vol, t0);
   gain.gain.exponentialRampToValueAtTime(0.001, t1);
-  osc.connect(gain).connect(a.destination);
+  if (pan && typeof a.createStereoPanner === 'function') {
+    const panner = a.createStereoPanner();
+    panner.pan.value = pan;
+    osc.connect(gain).connect(panner).connect(a.destination);
+  } else {
+    osc.connect(gain).connect(a.destination);
+  }
   osc.start(t0);
   osc.stop(t1 + 0.02);
 }
@@ -56,13 +94,13 @@ export function popeSaysCo(): void {
   popeSays('Co?!');
 }
 
-export function popeSays(text: string): void {
+export function popeSays(text: string, pitch = 0.75, rate = 0.85, volume = 1): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = 'pl-PL';
-  utter.pitch = 0.75;
-  utter.rate = 0.85;
-  utter.volume = 1;
+  utter.pitch = pitch;
+  utter.rate = rate;
+  utter.volume = volume;
   const plVoice = window.speechSynthesis.getVoices().find((v) => v.lang?.toLowerCase().startsWith('pl'));
   if (plVoice) utter.voice = plVoice;
   window.speechSynthesis.cancel();
@@ -379,5 +417,115 @@ export const fnapSfx = {
     noise(800, 0.5, 1500);
     noise(500, 0.4, 300, 60);
     popeSays('Co?!');
+  },
+  /** Ministrant's altar bells; side -1 = left, 1 = right. */
+  altarBells(side: number, vol = 0.1): void {
+    [2093, 2637, 2349, 2794].forEach((f, i) => {
+      tone(f, 260, { type: 'triangle', vol, delay: i * 85, pan: side * 0.9 });
+      tone(f * 1.5, 180, { type: 'sine', vol: vol * 0.4, delay: i * 85, pan: side * 0.9 });
+    });
+  },
+  /** Ksiądz's key ring rattling in the lock. */
+  keys(side: number): void {
+    for (let i = 0; i < 7; i++) {
+      tone(3200 + Math.random() * 1800, 45, { type: 'square', vol: 0.035, delay: i * 55 + Math.random() * 30, pan: side * 0.85 });
+    }
+    noise(220, 0.05, 5200, 30);
+  },
+  bang(side: number): void {
+    thump(0, side * 0.8, 0.7);
+    thump(160, side * 0.8, 0.7);
+    thump(330, side * 0.8, 0.75);
+    noise(420, 0.3, 260);
+  },
+  heartbeat(vol = 0.25): void {
+    tone(60, 120, { type: 'sine', vol, slide: -18 });
+    tone(54, 140, { type: 'sine', vol: vol * 0.85, slide: -16, delay: 160 });
+  },
+  drone(): void {
+    tone(46, 2600, { type: 'sawtooth', vol: 0.09, slide: -8 });
+    tone(49, 2600, { type: 'sawtooth', vol: 0.07, slide: -9 });
+    tone(740, 2400, { type: 'sine', vol: 0.025, slide: -60 });
+  },
+  whisper(text: string): void {
+    noise(900, 0.05, 3200);
+    popeSays(text, 0.1, 0.6, 0.55);
+  },
+  /** Rosary beads clicking. */
+  rosary(vol = 0.05): void {
+    for (let i = 0; i < 5; i++) {
+      tone(2600 + Math.random() * 900, 25, { type: 'square', vol, delay: i * 70 + Math.random() * 25 });
+    }
+  },
+  jumpscareTeresa(): void {
+    for (let i = 0; i < 24; i++) tone(2400 + Math.random() * 1500, 30, { type: 'square', vol: 0.09, delay: i * 30 });
+    tone(320, 1400, { type: 'sine', vol: 0.2, slide: -260 });
+    tone(64, 1400, { type: 'sawtooth', vol: 0.3, slide: -24 });
+    noise(1300, 0.4, 900);
+    popeSays('Podziel się!', 1.4, 0.7);
+  },
+  /** Oil glugging into the sanctuary lamp. */
+  pour(): void {
+    for (let i = 0; i < 4; i++) tone(260 + i * 40 + Math.random() * 30, 90, { type: 'sine', vol: 0.08, delay: i * 95, slide: 120 });
+    noise(380, 0.06, 700);
+  },
+  lampOut(): void {
+    tone(520, 1400, { type: 'sine', vol: 0.1, slide: -440 });
+    tone(55, 1800, { type: 'sawtooth', vol: 0.12, slide: -15 });
+    noise(600, 0.1, 400);
+  },
+  organChord(freqs: number[], vol: number, wobble = 0): void {
+    for (const f of freqs) organNote(f, 2300, vol, wobble);
+  },
+  /** The organ dying out: the air runs out of the pipes. */
+  organStop(): void {
+    for (const f of [146.8, 174.6, 220]) organNote(f, 1600, 0.03, 0.35);
+    noise(1200, 0.06, 500);
+  },
+  organBang(side: number): void {
+    for (const f of [65.4, 69.3, 98, 103.8, 130.8, 138.6]) organNote(f, 900, 0.05, 0.05);
+    thump(0, side * 0.8, 0.7);
+    thump(140, side * 0.8, 0.6);
+  },
+  jumpscareOrganista(): void {
+    for (const f of [65.4, 69.3, 98, 103.8, 130.8, 138.6, 196, 207.7, 261.6, 277.2]) organNote(f, 1700, 0.07, 0.08);
+    noise(1400, 0.35, 900);
+    popeSays('Śpiewaj ze mną!', 0.2, 0.7);
+  },
+  noiseBurst(): void {
+    noise(140, 0.35, 1800);
+    tone(1400, 120, { type: 'sawtooth', vol: 0.08, slide: -900 });
+  },
+  retreat(): void {
+    tone(880, 600, { type: 'sine', vol: 0.06, slide: -500 });
+    noise(500, 0.08, 900);
+  },
+  /** Slow music-box tune (a creepy lullaby) for ambient dread. */
+  musicBox(): void {
+    [988, 784, 659, 784, 988, 880, 740, 587, 659, 740, 784, 659].forEach((f, i) =>
+      tone(f, 300, { type: 'sine', vol: 0.035, delay: i * 420 + (i % 3) * 40 }),
+    );
+  },
+  jumpscareMinistrant(): void {
+    for (let i = 0; i < 14; i++) {
+      tone(2100 + (i % 4) * 300, 120, { type: 'triangle', vol: 0.12, delay: i * 55, pan: i % 2 ? 0.8 : -0.8 });
+    }
+    tone(1500, 900, { type: 'sawtooth', vol: 0.22, slide: -1250 });
+    noise(900, 0.45, 2600);
+    popeSays('Dzyń dzyń!', 1.9, 1.3);
+  },
+  jumpscareKsiadz(): void {
+    tone(70, 1300, { type: 'sawtooth', vol: 0.32, slide: -35 });
+    tone(140, 1300, { type: 'square', vol: 0.12, slide: -90 });
+    noise(1200, 0.4, 600);
+    noise(700, 0.35, 4000, 200);
+    popeSays('Wyspowiadaj się!', 0.1, 0.9);
+  },
+  jumpscareKardynal(): void {
+    tone(2400, 900, { type: 'square', vol: 0.16, slide: -2200 });
+    tone(55, 1400, { type: 'sawtooth', vol: 0.35, slide: -20 });
+    tone(58, 1400, { type: 'sawtooth', vol: 0.3, slide: -22 });
+    noise(1200, 0.5, 1800);
+    popeSays('Nie patrz na mnie!', 0.3, 1.1);
   },
 };

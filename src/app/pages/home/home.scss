@@ -11,7 +11,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  // `safe` keeps the top of the menu reachable when there are more games than fit on screen
+  justify-content: safe center;
+  overflow-y: auto;
   gap: 1rem;
   padding: 1rem;
   box-sizing: border-box;
@@ -69,5 +71,17 @@ h1 {
     font-size: 0.9rem;
     opacity: 0.75;
     line-height: 1.4;
+  }
+}
+
+.powrot {
+  align-self: flex-start;
+  color: #f5c542;
+  text-decoration: none;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+
+  &:hover {
+    text-decoration: underline;
   }
 }

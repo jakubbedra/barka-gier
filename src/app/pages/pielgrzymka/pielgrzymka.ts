@@ -1,4 +1,5 @@
-import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, ViewChild, computed, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, ViewChild, computed, inject, signal } from '@angular/core';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { pilgrimSfx, popeSays } from '../../sfx';
 
@@ -63,6 +64,7 @@ const KREMOWKA_MAX_POINTS = 100;
 const WIN_SCORE = 2137;
 
 const BEST_SCORE_KEY = 'pielgrzymkaBest';
+const YOUTUBE_VIDEO_ID = 'x28XdyME968';
 
 const POPE_LINES = ['Oddawaj kremówkę!', 'Stój, ministrancie!', 'To moja kremówka!', 'Mam cię, łobuzie!'];
 
@@ -75,6 +77,15 @@ const POPE_LINES = ['Oddawaj kremówkę!', 'Stój, ministrancie!', 'To moja krem
 })
 export class PielgrzymkaGame implements AfterViewInit, OnDestroy {
   @ViewChild('gameCanvas') private canvasRef!: ElementRef<HTMLCanvasElement>;
+  @ViewChild('musicFrame') private musicFrameRef!: ElementRef<HTMLIFrameElement>;
+
+  private readonly sanitizer = inject(DomSanitizer);
+
+  protected readonly musicOn = signal(true);
+  protected readonly musicLink = `https://www.youtube.com/watch?v=${YOUTUBE_VIDEO_ID}`;
+  protected readonly musicEmbedUrl: SafeResourceUrl = this.sanitizer.bypassSecurityTrustResourceUrl(
+    `https://www.youtube.com/embed/${YOUTUBE_VIDEO_ID}?enablejsapi=1&playlist=${YOUTUBE_VIDEO_ID}&loop=1&controls=0&rel=0`,
+  );
 
   protected readonly gameState = signal<'start' | 'playing' | 'over' | 'won'>('start');
   protected readonly score = signal(0);
@@ -147,6 +158,20 @@ export class PielgrzymkaGame implements AfterViewInit, OnDestroy {
     cancelAnimationFrame(this.rafId);
   }
 
+  protected toggleMusic(): void {
+    this.musicOn.update((v) => !v);
+    if (this.musicOn() && this.gameState() === 'playing') {
+      this.sendMusicCommand('playVideo');
+    } else {
+      this.sendMusicCommand('pauseVideo');
+    }
+  }
+
+  private sendMusicCommand(func: 'playVideo' | 'pauseVideo'): void {
+    const frame = this.musicFrameRef?.nativeElement;
+    frame?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*');
+  }
+
   protected startGame(): void {
     this.score.set(0);
     this.meters.set(0);
@@ -178,6 +203,7 @@ export class PielgrzymkaGame implements AfterViewInit, OnDestroy {
     this.flashBanner('Papież: Oddawaj kremówkę!', 2200);
     popeSays('Oddawaj kremówkę!');
     this.gameState.set('playing');
+    if (this.musicOn()) this.sendMusicCommand('playVideo');
     this.lastTimestamp = performance.now();
     cancelAnimationFrame(this.rafId);
     this.rafId = requestAnimationFrame(this.loop);
@@ -578,6 +604,7 @@ export class PielgrzymkaGame implements AfterViewInit, OnDestroy {
   private gameOver(): void {
     this.gameState.set('over');
     cancelAnimationFrame(this.rafId);
+    this.sendMusicCommand('pauseVideo');
     pilgrimSfx.over();
     this.saveBestScore();
     this.render();
@@ -587,6 +614,7 @@ export class PielgrzymkaGame implements AfterViewInit, OnDestroy {
     if (this.gameState() !== 'playing') return;
     this.gameState.set('won');
     cancelAnimationFrame(this.rafId);
+    this.sendMusicCommand('pauseVideo');
     pilgrimSfx.win();
     this.saveBestScore();
     this.render();
